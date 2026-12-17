@@ -1,0 +1,104 @@
+import { start, act, auto, check, current } from "./public/game.js";
+import { randomInt, createHash } from "node:crypto";
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const expire = 24 * 3600 * 1000;
+const safeName = (name) =>
+  String(name || "")
+    .replace(/[^\p{L}\p{N}_-]/gu, "")
+    .slice(0, 8) || "富豪";
+const view = (r, me) => ({
+  code: r.code,
+  rev: r.rev,
+  me,
+  people: r.people.map((p) => p.name),
+  game: r.game,
+  due: r.due,
+});
+function timer(r, now) {
+  const g = r.game;
+  r.due =
+    !g || g.phase === "over"
+      ? 0
+      : now + (current(g).bot ? (g.phase === "roll" ? 950 : 1750) : 90000);
+}
+function add(r, key, name) {
+  check(r.people.length < 4 && !r.game, "房间已满或已开局");
+  let n = safeName(name);
+  while (r.people.some((p) => p.name === n)) n += "2";
+  r.people.push({ key, name: n });
+}
+export async function handle(db, b, now = Date.now()) {
+  check(b && /^[a-f0-9]{32}$/.test(b.key), "身份无效");
+  const key = createHash("sha256").update(b.key).digest("hex");
+  const type = b.type;
+  if (type === "create") {
+    for (let tries = 0; tries < 4; tries++) {
+      const code = Array.from(
+        { length: 6 },
+        () => alphabet[randomInt(alphabet.length)],
+      ).join("");
+      const r = { code, people: [], game: null, rev: 1, due: 0 };
+      add(r, key, b.name);
+      if (await db.save(r, 0, now + expire)) return view(r, 0);
+    }
+    check(false, "请重试");
+  }
+  check(/^[A-Z2-9]{6}$/.test(b.code), "请输入六位房间码");
+  for (let n = 0; n < 5; n++) {
+    const r = await db.read(b.code, now);
+    check(r, "房间不存在或已过期");
+    let me = r.people.findIndex((x) => x.key === key);
+    if (type === "join") {
+      if (me >= 0) return view(r, me);
+      me = r.people.length;
+      add(r, key, b.name);
+    } else {
+      check(me >= 0, "请重新加入房间");
+      if (type === "leave" && !r.game) {
+        r.people.splice(me, 1);
+      } else if (type === "sync") {
+        if (!r.due || now < r.due)
+          return b.rev === r.rev ? { same: true } : view(r, me);
+        auto(r.game);
+        timer(r, now);
+      } else {
+        check(b.rev === r.rev, "棋局已更新，请重试");
+        if (type === "start") {
+          check(me === 0 && !r.game);
+          check(
+            Number.isInteger(b.count) &&
+              b.count >= Math.max(r.people.length, 2) &&
+              b.count <= 4,
+          );
+          check([10, 20, 30].includes(b.limit));
+          r.game = start(
+            r.people.map((p) => p.name),
+            b.count,
+            b.limit,
+          );
+        } else if (type === "again") {
+          check(me === 0 && r.game?.phase === "over");
+          r.game = null;
+        } else {
+          check(r.game && me === r.game.turn, "请等待你的回合");
+          act(r.game, me, b);
+        }
+        timer(r, now);
+      }
+    }
+    const old = r.rev++;
+    if (await db.save(r, old, now + expire))
+      return type === "leave" ? { left: true } : view(r, me);
+  }
+  check(false, "房间忙，请重试");
+}
+export async function request(db, body) {
+  try {
+    if (body.length > 1024) throw Error("请求过长");
+    return await handle(db, JSON.parse(body));
+  } catch (e) {
+    if (/^[\u4e00-\u9fff，]+$/.test(e.message)) return { error: e.message };
+    console.error(e.name, e.code);
+    return { error: "房间暂时不可用，请稍后重试" };
+  }
+}

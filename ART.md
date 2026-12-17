@@ -1,0 +1,7 @@
+# 金币湾插画
+
+使用内置 image_gen 生成，转换为 WebP 保存于 [public/bay.webp](public/bay.webp)。其余图标与角色均为手写 SVG。
+
+## 生成提示词
+
+Create one beautiful original landscape 3:2 full bleed cartoon illustration for the background inside a cheerful family board game. A bright sunny coastal tycoon city called Coin Bay, sparkling tropical teal water across bottom third with tiny white sailboat and white wakes, sunny lemon sand, palms, little curving beachfront promenade, red coral arched suspension bridge on right leading to a skyline in middle distance, cute chunky candy-colored tall aqua and sunny yellow skyscrapers stepped at varying heights, a prominent charming round GOLD COIN with a star embossed on it standing upright on the very tallest central tower. Big playful red and white ferris wheel at the left of buildings. Sunny azure gradient sky in top third, big puffy ivory cumulus clouds on sides, a small red and ivory striped airship in sky high on right, tiny white gulls. Elevated postcard perspective. Strong clean dark marine ink outlines, cel shading, polished hand-drawn vector-like shapes, glossy cartoon highlights, very cheerful and saturated warm daylight, clean graphic clarity, iconic distinct silhouettes and a sense of depth, inspired by high-end kawaii Japanese city pop arcade game art, absolutely no text or letters or digits, no characters, no interface, no frame, no tiles. Main landmarks and skyline clustered around vertical middle, top 14% open sky and bottom 25% mostly open water as these will be covered by buttons later.
