@@ -1,0 +1,732 @@
+#tools,
+.dock,
+.viewTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#tools {
+  padding: 8px 0;
+}
+#tools .push {
+  padding: 8px 11px;
+  position: relative;
+  font-size: 15px;
+}
+#tools i {
+  display: block;
+  background: #4dd288;
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.choices {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.choices button {
+  border: var(--bd);
+  padding: 12px;
+  border-radius: 14px;
+  background: #fff1bb;
+  display: grid;
+  grid-template-columns: 42px auto;
+  text-align: left;
+}
+.choices button:hover {
+  background: #ffd957;
+}
+.choices svg {
+  width: 42px;
+  height: 42px;
+  grid-row: span 2;
+}
+.choices button small {
+  font-size: 12px;
+}
+body.immersive {
+  display: block;
+  overflow: hidden;
+  --space: clamp(12px, 1.6vw, 28px);
+}
+.immersive #clouds,
+.immersive #market,
+.immersive #players h2,
+.immersive .hud button,
+.immersive .brand b {
+  display: none;
+}
+#street {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#street canvas {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+}
+#street canvas:active {
+  cursor: grabbing;
+}
+.sign,
+.marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #142e52aa;
+  background: var(--paper);
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 5px 11px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  gap: 2px;
+  pointer-events: auto;
+  will-change: transform;
+}
+.sign[hidden],
+.marker[hidden] {
+  display: none;
+}
+.sign {
+  border-bottom: 4px solid var(--stripe, #ffbb38);
+}
+.sign span {
+  font-size: 12px;
+  color: #9d5226;
+  font-weight: 900;
+}
+.sign.luck {
+  background: #e3cfff;
+}
+.sign.gift {
+  background: #ffbca8;
+}
+.sign:hover {
+  color: #cc4823;
+  background: #fff294;
+}
+.marker {
+  background: var(--accent);
+  padding: 5px 13px;
+  pointer-events: none;
+  z-index: 1;
+  color: white;
+  font-size: 16px;
+  text-shadow: 0 1px 2px #53262d;
+}
+.marker:after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  border: 9px solid transparent;
+  border-top-color: var(--ink);
+  align-self: center;
+}
+.overview .sign {
+  font-size: 11px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  border-width: 1px;
+  box-shadow: 0 2px #163343;
+}
+.overview .sign span {
+  font-size: 10px;
+}
+.immersive main,
+.immersive section,
+.immersive #board,
+.immersive .bay,
+.immersive aside,
+.immersive #tools {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+  background: none;
+  border: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+.immersive main {
+  container-type: normal;
+}
+.immersive main button,
+.immersive #tools button {
+  pointer-events: auto;
+}
+.immersive header {
+  position: fixed;
+  left: var(--space);
+  right: var(--space);
+  top: 16px;
+  height: 50px;
+  min-height: 0;
+}
+.immersive .brand {
+  gap: 6px;
+}
+.immersive .brand i {
+  font-size: 31px;
+}
+.immersive .brand strong {
+  font-size: 40px;
+  -webkit-text-stroke: 6px var(--ink);
+  letter-spacing: -1.7px;
+  text-shadow: 0 4px var(--ink);
+}
+.immersive nav {
+  gap: 10px;
+  font-size: 16px;
+}
+.immersive nav .push {
+  height: 44px;
+  min-height: 0;
+  border-radius: 15px;
+  padding: 0 13px;
+}
+.immersive nav .square {
+  width: 44px;
+  padding: 0;
+}
+.immersive #news {
+  position: fixed;
+  top: 19px;
+  left: 260px;
+  right: 340px;
+  display: flex;
+  justify-content: center;
+}
+.immersive .ticker {
+  padding: 4px 14px;
+  gap: 8px;
+  border-radius: 24px;
+  width: max-content;
+  max-width: min(650px, 100%);
+  height: 43px;
+  font-size: 14px;
+  box-shadow: 0 3px #17304985;
+}
+.immersive .ticker svg:first-child {
+  width: 27px;
+  height: 27px;
+}
+.immersive .ticker strong {
+  font-size: 15px;
+  padding-right: 9px;
+}
+.immersive .ticker b {
+  display: none;
+}
+.immersive .hud {
+  position: absolute;
+  top: 83px;
+  left: var(--space);
+  font-size: 15px;
+  padding: 0;
+}
+.immersive .hud span {
+  padding: 6px 14px;
+  gap: 7px;
+}
+.immersive #players {
+  position: fixed;
+  top: 135px;
+  left: var(--space);
+  width: 200px;
+  background: none;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+.immersive .rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.immersive .player {
+  width: 100%;
+  border: 2px solid var(--ink);
+  height: 64px;
+  box-shadow: 0 3px var(--ink);
+  border-radius: 19px;
+  background: #fffdf5f5;
+  display: grid;
+  grid-template-columns: 49px 1fr auto;
+  gap: 0 7px;
+  font-size: 16px;
+  text-align: left;
+  padding: 4px 8px;
+}
+.immersive .avatar {
+  width: 47px;
+  height: 47px;
+  border: 2px solid var(--ink);
+  grid-row: 1/3;
+}
+.immersive .player.active {
+  background: #ffe163;
+  box-shadow:
+    0 3px var(--ink),
+    inset 0 0 0 3px #fff5b8;
+  transform: translateX(5px);
+}
+.immersive .identity {
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 5px;
+  max-width: 96px;
+  min-width: 0;
+}
+.immersive .player em {
+  padding: 1px 5px;
+  font-size: 10px;
+  border-radius: 5px;
+  margin: 0;
+}
+.immersive .player .money {
+  grid-column: 2/4;
+  grid-row: 2;
+  margin: 0;
+}
+.immersive .player .prop {
+  display: flex;
+  min-width: 0;
+  margin-left: 0;
+  font-size: 13px;
+  gap: 2px;
+}
+.immersive #tools {
+  z-index: 2;
+}
+.immersive .dock {
+  position: fixed;
+  bottom: var(--space);
+  left: var(--space);
+}
+.immersive .dock .push {
+  height: 53px;
+  font-size: 16px;
+  padding: 0 13px;
+  gap: 6px;
+}
+.immersive .dock .push svg {
+  width: 28px;
+  height: 28px;
+}
+.immersive .viewTools {
+  position: fixed;
+  right: var(--space);
+  top: 91px;
+  flex-direction: column;
+  align-items: end;
+  gap: 12px;
+}
+.immersive .viewTools .push {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 9px;
+}
+.immersive .viewTools button[data-a="near"],
+.immersive .viewTools button[data-a="far"] {
+  font-size: 21px;
+}
+.immersive .action {
+  bottom: max(32px, 5vh);
+  gap: 13px;
+}
+.immersive .roll {
+  font-size: 29px;
+  min-width: 220px;
+  height: 73px;
+  border-radius: 22px;
+  box-shadow:
+    inset 0 4px #fff497,
+    inset 0 -7px #f8a11d,
+    0 5px var(--ink),
+    0 9px #00597e66;
+  padding: 0 24px 4px;
+}
+.immersive .roll > svg {
+  width: 50px;
+  height: 50px;
+}
+.immersive .roll.wait,
+.immersive .roll.buy {
+  font-size: 22px;
+}
+.immersive .wait {
+  background: var(--paper);
+  box-shadow:
+    inset 0 -5px #eeddb9,
+    0 4px var(--ink);
+}
+.immersive .hint {
+  background: #fffff5;
+  font-size: 18px;
+  padding: 5px 17px 5px 6px;
+  gap: 7px;
+  max-width: min(94vw, 460px);
+  border-radius: 23px;
+}
+.immersive .hint .avatar,
+.immersive .hint svg {
+  width: 34px;
+  height: 34px;
+}
+.immersive .pass {
+  height: 64px;
+  font-size: 20px;
+}
+.immersive .controls {
+  gap: 13px;
+}
+.eventName {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: white;
+  background: var(--ink);
+  padding: 5px 15px;
+  border-radius: 22px;
+}
+@media (max-width: 1050px) {
+  .immersive .brand strong {
+    font-size: 29px;
+    -webkit-text-stroke: 4px var(--ink);
+  }
+  .immersive .brand i {
+    font-size: 23px;
+  }
+  .immersive #news {
+    left: 200px;
+    right: 308px;
+  }
+  .immersive .ticker strong {
+    display: none;
+  }
+  .immersive .dock {
+    flex-direction: column;
+    align-items: start;
+  }
+  .immersive .dock .push {
+    height: 43px;
+  }
+}
+@media (max-width: 760px) {
+  .immersive header {
+    top: 9px;
+    height: 34px;
+  }
+  .immersive .brand {
+    gap: 2px;
+  }
+  .immersive .brand strong {
+    font-size: 23px;
+    letter-spacing: -1px;
+  }
+  .immersive .brand i {
+    font-size: 18px;
+  }
+  .immersive nav {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .immersive nav .push {
+    height: 33px;
+    border-radius: 11px;
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .immersive nav .square {
+    width: 33px;
+    padding: 0;
+  }
+  .immersive #news {
+    left: 10px;
+    right: 10px;
+    top: 52px;
+  }
+  .immersive .ticker {
+    width: 100%;
+    height: 31px;
+    min-height: 0;
+    padding: 2px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .immersive .ticker svg:first-child {
+    width: 22px;
+    height: 22px;
+  }
+  .immersive #players {
+    top: 94px;
+    left: 9px;
+    width: calc(100% - 18px);
+  }
+  .immersive .rows {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .immersive .player {
+    grid-template-columns: 24px auto;
+    gap: 1px 3px;
+    width: 25%;
+    height: 42px;
+    max-width: 125px;
+    padding: 2px 3px;
+    border-radius: 11px;
+    font-size: 11px;
+    box-shadow: 0 2px var(--ink);
+  }
+  .immersive .player.active {
+    transform: none;
+    box-shadow:
+      0 2px var(--ink),
+      inset 0 0 0 2px #fffdc5;
+  }
+  .immersive .player .prop,
+  .immersive .player em {
+    display: none;
+  }
+  .immersive .player .money {
+    grid-column: 2;
+    gap: 0;
+  }
+  .immersive .player .money svg {
+    display: none;
+  }
+  .immersive .identity {
+    font-size: 11px;
+    max-width: 100%;
+  }
+  .immersive .avatar {
+    width: 25px;
+    height: 25px;
+    border-width: 1px;
+  }
+  .immersive .hud {
+    top: 148px;
+    left: 9px;
+    font-size: 12px;
+  }
+  .immersive .hud span {
+    padding: 3px 9px;
+  }
+  .immersive .viewTools {
+    top: 148px;
+    right: 10px;
+    gap: 9px;
+  }
+  .immersive #tools .viewTools button {
+    min-width: 33px;
+    height: 33px;
+    font-size: 12px;
+    padding: 0 6px;
+    gap: 3px;
+    border-radius: 10px;
+  }
+  .immersive #tools .viewTools button[data-a="near"],
+  .immersive #tools .viewTools button[data-a="far"] {
+    display: none;
+  }
+  .immersive .dock {
+    flex-direction: row;
+    justify-content: center;
+    left: 0;
+    right: 0;
+    bottom: max(15px, env(safe-area-inset-bottom));
+  }
+  .immersive .dock .push {
+    font-size: 13px;
+    height: 39px;
+    gap: 3px;
+    padding: 0 9px;
+  }
+  .immersive .dock .push svg {
+    height: 20px;
+    width: 20px;
+  }
+  .immersive .action {
+    bottom: 80px;
+    gap: 10px;
+  }
+  .immersive .roll {
+    height: 57px;
+    min-width: 175px;
+    font-size: 22px;
+    box-shadow:
+      inset 0 3px #fff497,
+      inset 0 -4px #f8a11d,
+      0 4px var(--ink);
+  }
+  .immersive .roll.buy,
+  .immersive .roll.wait,
+  .immersive .pass {
+    font-size: 18px;
+  }
+  .immersive .pass {
+    height: 50px;
+  }
+  .immersive .roll > svg {
+    width: 36px;
+    height: 36px;
+  }
+  .immersive .hint {
+    font-size: 14px;
+  }
+  .immersive .hint .avatar,
+  .immersive .hint svg {
+    width: 25px;
+    height: 25px;
+  }
+  .sign,
+  .marker {
+    font-size: 12px;
+    padding: 3px 6px;
+  }
+  .sign span {
+    font-size: 11px;
+  }
+  .overview .sign {
+    font-size: 9px;
+    padding: 2px 1px;
+  }
+  .overview .sign span {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .immersive .rows,
+  .immersive #news {
+    display: none;
+  }
+  .immersive .hud {
+    top: 65px;
+  }
+  .immersive .action {
+    bottom: 14px;
+    gap: 6px;
+  }
+  .immersive .dock {
+    left: 10px;
+    right: auto;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .immersive .roll {
+    height: 47px;
+    font-size: 19px;
+    min-width: 150px;
+  }
+  .immersive .viewTools {
+    top: 65px;
+    gap: 6px;
+  }
+  .immersive .hint {
+    font-size: 14px;
+  }
+  .immersive .viewTools .push {
+    height: 35px;
+  }
+}
+
+.overviewMode .action {
+  visibility: hidden;
+}
+.overview .sign.occupied:before {
+  content: var(--occupants);
+  position: absolute;
+  bottom: 110%;
+  border-radius: 11px;
+  display: block;
+  background: #1e3655;
+  color: white;
+  padding: 3px 6px;
+  box-shadow: 0 2px 0 #172d49;
+}
+.overview .sign.hereNow:before {
+  background: #ef5243;
+}
+.overview .sign.hereNow {
+  outline: 3px solid #ffd422;
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1.55) {
+  .overviewMode #players {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .overview .sign.occupied:before {
+    font-size: 10px;
+    padding: 2px 3px;
+  }
+}
+
+.immersive .npcLine {
+  font-size: 15px;
+  display: flex;
+  background: #152c49eb;
+  color: #fffbed;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 15px 4px 6px;
+  border-radius: 20px;
+}
+.immersive .npcLine .avatar {
+  width: 29px;
+  height: 29px;
+}
+.stockTab b {
+  font-size: 11px;
+}
+#tools .dock button {
+  white-space: nowrap;
+}
+body:not(.immersive) #tools {
+  justify-content: center;
+}
+@media (max-width: 480px) {
+  .stockTab b {
+    display: block;
+    font-size: 10px;
+  }
+  body:not(.immersive) #tools {
+    padding: 5px 0;
+    gap: 4px;
+  }
+  body:not(.immersive) #tools .push {
+    padding: 5px 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  body:not(.immersive) #tools .dock {
+    gap: 4px;
+  }
+}
+@media (max-height: 530px) {
+  .immersive .npcLine {
+    display: none;
+  }
+}

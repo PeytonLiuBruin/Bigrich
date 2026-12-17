@@ -8,6 +8,7 @@ import {
   names,
   offer,
   price,
+  rent,
   change,
   worth,
   portfolio,
@@ -121,18 +122,130 @@ function cell(t, i) {
  ${t.price ? "<small>" + desc + "</small>" : ""}
  ${tokens ? '<span class="tokens n' + occupants.length + '">' + tokens + "</span>" : ""}</button>`;
 }
+let pace = localStorage.brPace || "悠闲",
+  scenery = null;
+const tempos = {
+  悠闲: { throw: 1550, step: 520, think: 2300, read: 3300 },
+  标准: { throw: 1040, step: 345, think: 1500, read: 2140 },
+  逐步: { throw: 1550, step: 520, think: null, read: null },
+};
+const tempo = () => tempos[room && pace === "逐步" ? "悠闲" : pace];
+const glyph = (d) =>
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="' +
+  d +
+  '"/></svg>';
+const mapIcon = glyph("M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21");
+const speedIcon = glyph("M3 18a10 10 0 1 1 18 0M12 15l4-6M12 15h.01");
+const cross = glyph(
+  "M12 2v4m0 12v4M2 12h4m12 0h4M12 4a8 8 0 1 0 .01 0M12 12h.01",
+);
+const specialName = {
+  start: "起点奖励",
+  luck: "命运奇遇",
+  gift: "好运红包",
+  bull: "交易所赠股",
+  rest: "带薪度假",
+  warp: "神秘传送门",
+};
+function toolsUI() {
+  $("#tools").innerHTML =
+    '<div class="viewTools">' +
+    (scenery
+      ? btn("map", mapIcon + (scenery.all() ? "跟随" : "全图"), "push") +
+        btn("focus", cross, "push", "回到当前角色") +
+        btn("near", "＋", "push", "拉近") +
+        btn("far", "−", "push", "拉远")
+      : "") +
+    btn("pace", speedIcon + (room && pace === "逐步" ? "悠闲" : pace), "push") +
+    "</div>" +
+    '<div class="dock">' +
+    btn(
+      "trade:0",
+      icon("trend") + "股票" + (g.phase === "roll" ? "<i></i>" : ""),
+      "push",
+    ) +
+    btn(
+      "cards",
+      die(1) + "遥控骰 ×" + (g.players[me]?.remote ?? 1),
+      "push",
+      "查看前方六格",
+    ) +
+    btn("log", icon("log") + "记录", "push") +
+    "</div>";
+}
+function reaction(p) {
+  const persona = [
+    [],
+    [
+      "今天这条街，我包了！",
+      "铺子先开，生意慢慢来。",
+      "这租金比我的狗粮还贵！",
+      "门牌挂好了，等着收租！",
+    ],
+    [
+      "留点现金，心里踏实。",
+      "算算几次能回本…",
+      "又得省一周竹笋了。",
+      "这笔账算得过来。",
+    ],
+    [
+      "别人抢的地，我偏不抢。",
+      "这里没人看好？有意思。",
+      "这笔学费可真贵呀。",
+      "等着瞧，这儿会火的！",
+    ],
+  ][p.id];
+  if (!persona.length) return "";
+  if (g.phase === "roll") return persona[0];
+  if (g.phase === "offer") return persona[1];
+  if (g.result.includes("租金")) return persona[2];
+  if (g.result.startsWith("买下") || g.result.startsWith("升级"))
+    return persona[3];
+  return "";
+}
 function action() {
   const p = current(g),
-    isMe = own();
+    isMe = own(),
+    lot = g.land[p.pos];
   if (!playing()) return btn("online", "返回房间", "roll push");
   if (g.phase === "over") return btn("score", "查看排名", "roll push");
-  const msg = g.result || (isMe ? "轮到你了" : p.name + " 的回合");
-  const label = `<span class="hint">${g.result ? die(g.die) : avatar(p.id)}${msg}</span>`;
+  let msg = g.result || (isMe ? "轮到你啦，" + p.name : p.name + " 的回合");
+  if (g.phase === "offer")
+    msg =
+      tiles[p.pos].name +
+      " · " +
+      (lot ? "升级后" : "买入后") +
+      "收租 " +
+      num(Math.round(tiles[p.pos].price * [0.42, 0.88, 1.5][lot?.level || 0]));
+  const label =
+    '<span class="hint">' +
+    (g.result ? die(g.die) : avatar(p.id)) +
+    msg +
+    "</span>";
   let main;
-  if (!isMe)
+  if (!isMe && p.bot && !room && pace === "逐步")
+    main = btn(
+      "advance",
+      p.name +
+        " · " +
+        (g.phase === "roll"
+          ? "掷骰"
+          : g.phase === "offer"
+            ? "决定买地"
+            : "结束回合"),
+      "push roll wait",
+    );
+  else if (!isMe)
     main = btn(
       "log",
-      p.name + (p.bot ? " 思考中…" : " 行动中…"),
+      p.name +
+        (p.bot
+          ? g.phase === "roll"
+            ? " 思考中…"
+            : g.phase === "offer"
+              ? " 考虑买地…"
+              : " 结算中…"
+          : " 行动中…"),
       "push roll wait",
     );
   else if (g.phase === "offer") {
@@ -141,7 +254,7 @@ function action() {
       btn("end", "放弃", "push pass") +
       btn(
         "buy",
-        (g.land[p.pos] ? "升级" : "购买") + money(cost),
+        (lot ? "升级" : "购买") + money(cost),
         "push roll buy",
         "",
         p.cash < cost,
@@ -149,11 +262,29 @@ function action() {
   } else if (g.phase === "roll")
     main = btn("roll", die() + "掷骰子", "roll push");
   else main = btn("end", "结束回合" + icon("right"), "push roll");
-  return label + '<div class="controls">' + main + "</div>";
+  const event = tiles[(g.journey?.from + g.die) % 28];
+  const result =
+    g.phase === "end" && event && !event.price
+      ? '<strong class="eventName">' +
+        icon(event.type) +
+        specialName[event.type] +
+        "</strong>"
+      : "";
+  const line = p.bot && scenery ? reaction(p) : "";
+  return (
+    (line ? '<span class="npcLine">' + avatar(p.id) + line + "</span>" : "") +
+    result +
+    label +
+    '<div class="controls">' +
+    main +
+    "</div>"
+  );
 }
 function render() {
   clearTimeout(botTimer);
   header();
+  toolsUI();
+  scenery?.sync(g);
   $("#news").innerHTML = btn(
     "news",
     icon("news") +
@@ -165,7 +296,7 @@ function render() {
     "ticker",
   );
   $("#board").innerHTML =
-    tiles.map(cell).join("") +
+    (scenery ? "" : tiles.map(cell).join("")) +
     `<div class="bay"><div class="hud"><span>${icon("flag")}第 ${g.round} / ${g.limit} 轮</span>${btn("log", icon("log") + "对局记录")}</div><div class="action">${action()}</div></div>`;
   $("#players").innerHTML =
     "<h2>" +
@@ -206,44 +337,100 @@ function render() {
     btn("trade:0", "股票交易" + icon("right"), "push trade");
   if (!room) {
     localStorage.bigrich3 = JSON.stringify(g);
-    if (current(g).bot && g.phase !== "over" && !moving)
-      botTimer = setTimeout(
-        () => move(() => auto(g)),
-        g.phase === "roll" ? 850 : 1550,
-      );
+    scheduleBot();
   }
   if (modal && dialog.open) show(modal, true);
+}
+function scheduleBot() {
+  clearTimeout(botTimer);
+  if (
+    room ||
+    dialog.open ||
+    scenery?.all() ||
+    moving ||
+    !current(g).bot ||
+    g.phase === "over" ||
+    pace === "逐步"
+  )
+    return;
+  botTimer = setTimeout(
+    () => {
+      if (document.hidden || busy) {
+        scheduleBot();
+        return;
+      }
+      move(() => auto(g));
+    },
+    g.phase === "roll" ? tempo().think : tempo().read,
+  );
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function move(fn) {
   if (moving) return;
   const step = g.step,
-    id = g.turn,
-    from = current(g).pos,
     before = g.phase;
   fn();
-  if (g.step === step + 1 && g.die && g.turn === id) {
+  const journey = g.journey;
+  if (g.step === step + 1 && journey?.step === g.step) {
     moving = true;
+    const { from, id, die: n, to } = journey;
     const a = $(".action");
-    a.innerHTML = '<span class="throw">' + die(g.die) + "</span>";
-    beep(310);
-    await sleep(350);
-    for (let k = 1; k <= g.die; k++) {
-      const token = $('#board .tokens .avatar[data-p="' + id + '"]');
-      if (token) {
-        const dest = $('[data-a="tile:' + ((from + k) % tiles.length) + '"]');
-        let wrap = dest.querySelector(".tokens");
-        if (!wrap) {
-          wrap = document.createElement("span");
-          wrap.className = "tokens n1";
-          dest.append(wrap);
+    const actor = g.players[id];
+    const report = (k, i) => {
+      a.innerHTML =
+        '<span class="hint">' +
+        die(n) +
+        actor.name +
+        " · " +
+        tiles[i].name +
+        "　" +
+        k +
+        " / " +
+        n +
+        "</span>";
+      beep(330 + k * 42);
+    };
+    a.innerHTML =
+      '<span class="hint">' +
+      avatar(id) +
+      actor.name +
+      (journey.chosen ? " 使用了遥控骰" : " 正在掷骰…") +
+      "</span>";
+    beep(268);
+    try {
+      if (scenery) {
+        scenery.view();
+        toolsUI();
+        await scenery.travel(id, from, n, to, tempo(), report);
+      } else {
+        a.innerHTML = '<span class="throw">' + die(n) + "</span>";
+        await sleep(tempo().throw);
+        for (let k = 1; k <= n; k++) {
+          let i = (from + k) % 28;
+          const token = $('#board .tokens .avatar[data-p="' + id + '"]');
+          const dest = $('[data-a="tile:' + i + '"]');
+          if (token && dest) {
+            let wrap = dest.querySelector(".tokens");
+            if (!wrap) {
+              wrap = document.createElement("span");
+              wrap.className = "tokens n1";
+              dest.append(wrap);
+            }
+            wrap.append(token);
+          }
+          report(k, i);
+          await sleep(tempo().step);
         }
-        wrap.append(token);
       }
-      beep(410 + k * 50);
-      await sleep(95);
+      if (g.turn !== id) {
+        a.innerHTML =
+          '<span class="hint">' + actor.name + " · " + journey.note + "</span>";
+        await sleep(1850);
+      }
+      beep(780);
+    } finally {
+      moving = false;
     }
-    moving = false;
   }
   render();
   if (g.phase === "over" && before !== "over") show("score");
@@ -286,7 +473,7 @@ function exchange(i) {
   const ok = own() && g.phase === "roll" && playing();
   const max = tradeSide > 0 ? Math.floor(p.cash / v) : h;
   const gain = h * v - p.cost[i];
-  return `<div class="tabs">${g.stocks.map((x, j) => btn("trade:" + j, x.name, i === j ? "selected" : "")).join("")}</div>
+  return `<div class="tabs">${g.stocks.map((x, j) => btn("trade:" + j, x.name + "<br>" + val(change(x), price(x) + " " + fmt(change(x))), (i === j ? "selected " : "") + "stockTab")).join("")}</div>
  <div class="quote">${money(v)} ${val(change(s))} <small>昨收 ${s.h.at(-2)}</small></div>
  ${graph(s)}<p>持仓 ${h} 股　浮盈 ${val(gain, num(gain))}　现金 ${money(p.cash)}</p>
  <div class="tabs">${btn("side:1", "买入", tradeSide === 1 ? "selected" : "")}${btn("side:-1", "卖出", tradeSide === -1 ? "selected" : "")}</div>
@@ -328,15 +515,66 @@ function online() {
  <p>开局后无法加入新玩家。联机每步限时 90 秒，超时 AI 代走。</p>${btn("reset", "退出房间", "text")}`;
 }
 function show(type, refresh = false) {
+  clearTimeout(botTimer);
   modal = type;
   const [name, arg] = type.split(":"),
     i = Number(arg);
   let title = "",
     body = "";
   switch (name) {
+    case "pace":
+      title = "回合节奏";
+      body =
+        '<div class="tabs">' +
+        Object.keys(tempos)
+          .filter((k) => !room || k !== "逐步")
+          .map((k) =>
+            btn("speed:" + k, k, tempo() === tempos[k] ? "selected" : ""),
+          )
+          .join("") +
+        "</div><p>悠闲模式每格约半秒，到站后留出时间查看结果。标准模式适合熟悉路线后使用。</p>" +
+        (room
+          ? "<p>联机节奏只影响本机动画，所有人共用服务器回合。</p>"
+          : "<p>逐步模式下，NPC 每次掷骰、买地和结算都等你点击后继续。打开面板时，单人局自动暂停。</p>");
+      break;
+    case "cards": {
+      const p = g.players[me],
+        ok = own() && g.phase === "roll" && (p.remote ?? 1) > 0;
+      title = "遥控骰 × " + (p.remote ?? 1);
+      body =
+        "<p>每过起点补充一张，最多两张。" +
+        (ok
+          ? "选择点数，立即使用一张并前进。"
+          : "自己掷骰前有卡时可指定点数。") +
+        '</p><div class="choices">' +
+        Array.from({ length: 6 }, (_, j) => {
+          const i = (p.pos + j + 1) % 28,
+            t = tiles[i],
+            l = g.land[i];
+          return btn(
+            "remote:" + (j + 1),
+            die(j + 1) +
+              t.name +
+              "<small>" +
+              (t.price
+                ? l
+                  ? l.owner === p.id
+                    ? "我的地产"
+                    : "付租 " + num(rent(g, i))
+                  : "地价 " + num(t.price)
+                : specialName[t.type]) +
+              "</small>",
+            "",
+            "",
+            !ok,
+          );
+        }).join("") +
+        "</div>";
+      break;
+    }
     case "rules":
       title = "怎么玩";
-      body = `<h3>经营金币湾</h3><p>每人带 15,000 金币从起点顺时针出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
+      body = `<h3>看清街区</h3><p>拖动画面旋转或调整距离，点全图查看路线，点定位图标回到角色。遥控骰能直接指定 1–6 点，经过起点可补充。单人局选择逐步模式可以手动推进 AI 回合。</p><h3>经营金币湾</h3><p>每人带 15,000 金币从起点沿箭头出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
  <h3>先交易，再掷骰</h3><p>每轮新闻影响一只股票，其他股票随机波动。自己掷骰前可自由买卖，红涨绿跌。掷骰后休市，下一轮重新开盘。</p>
  <h3>买地收租</h3><p>停在空地可买入，再次停留可半价升级，最高 3 级。对手经过无需付费，停下才付租金。点击格子可查租金。</p>
  <p>余额不足时依次自动卖股、按投入的七折变卖地产，仍欠款则破产。点击玩家查看持仓和地产。</p>
@@ -444,6 +682,7 @@ function close() {
   modal = "";
   dialog.close();
 }
+dialog.addEventListener("close", scheduleBot);
 dialog.addEventListener("cancel", () => (modal = ""));
 dialog.addEventListener("click", (e) => {
   if (
@@ -529,7 +768,10 @@ async function send(type, data = {}) {
     if (r.same) return;
     if (r.left) return exitRoom();
     const changed = !!room?.game !== !!r.game;
-    if (changed || !room) close();
+    if (changed || !room) {
+      close();
+      scenery?.view();
+    }
     localStorage["br:" + r.code] = secret;
     setUrl(r.code);
     room = r;
@@ -557,6 +799,7 @@ async function send(type, data = {}) {
   }
 }
 function exitRoom() {
+  scenery?.view();
   close();
   setUrl("");
   room = null;
@@ -578,6 +821,32 @@ document.addEventListener("click", async (e) => {
   beep();
   try {
     switch (type) {
+      case "map":
+        scenery.view(!scenery.all());
+        scheduleBot();
+        return toolsUI();
+      case "focus":
+        scenery.view();
+        scheduleBot();
+        return toolsUI();
+      case "near":
+      case "far":
+        if (scenery.all()) scenery.view();
+        scenery.zoomBy(type === "near" ? 0.84 : 1.19);
+        scheduleBot();
+        return toolsUI();
+      case "speed":
+        pace = arg;
+        localStorage.brPace = arg;
+        close();
+        return render();
+      case "advance":
+        if (!room && current(g).bot) return move(() => auto(g));
+        return;
+      case "remote":
+        close();
+        if (room) return send("remote", { i: n });
+        return move(() => act(g, me, { type: "remote", i: n }));
       case "close":
         return close();
       case "sound":
@@ -586,6 +855,7 @@ document.addEventListener("click", async (e) => {
         return header();
       case "new":
         close();
+        scenery?.view();
         g = solo = start([names[0]], count, limit);
         return render();
       case "count":
@@ -662,6 +932,18 @@ document.addEventListener("click", async (e) => {
     toast(err.message);
   }
 });
+try {
+  const { world } = await import("./world.js");
+  document.body.classList.add("immersive");
+  scenery = world($("#street"), tiles, (i) => {
+    if (!moving && !busy) show("tile:" + i);
+  });
+} catch (error) {
+  console.warn("WebGL unavailable", error);
+  document.body.classList.remove("immersive");
+  $("#street").replaceChildren();
+  toast("3D 暂不可用，已切换为平面棋盘");
+}
 render();
 if (urlCode) {
   if (/^[A-Z2-9]{6}$/.test(urlCode) && localStorage["br:" + urlCode])

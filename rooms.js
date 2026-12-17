@@ -16,10 +16,22 @@ const view = (r, me) => ({
 });
 function timer(r, now) {
   const g = r.game;
-  r.due =
-    !g || g.phase === "over"
-      ? 0
-      : now + (current(g).bot ? (g.phase === "roll" ? 950 : 1750) : 90000);
+  if (!g || g.phase === "over") {
+    r.due = 0;
+    return;
+  }
+  const p = current(g);
+  if (!p.bot) {
+    r.due = now + 90000;
+    return;
+  }
+  // A roll starts a new journey. Leave enough time for the slowest viewer to see it and read the result.
+  const bought =
+    g.phase === "end" &&
+    g.land[p.pos]?.owner === p.id &&
+    g.result !== g.journey?.note;
+  const delay = g.phase === "roll" ? 2300 : bought ? 3300 : 5400 + g.die * 520;
+  r.due = now + delay;
 }
 function add(r, key, name) {
   check(r.people.length < 4 && !r.game, "房间已满或已开局");

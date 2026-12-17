@@ -132,6 +132,7 @@ export function player(id, name, bot = false) {
     shares: [0, 0, 0, 0],
     cost: [0, 0, 0, 0],
     shield: 0,
+    remote: 1,
     out: false,
   };
 }
@@ -220,7 +221,7 @@ function trade(g, p, i, q) {
       q !== 0,
   );
   let total = price(g.stocks[i]) * q;
-  check(q >= -p.shares[i] && total <= p.cash, "现金或持仓不足");
+  check(q >= -p.shares[i] && (q < 0 || total <= p.cash), "现金或持仓不足");
   p.cost[i] =
     q > 0 ? p.cost[i] + total : (p.cost[i] * (p.shares[i] + q)) / p.shares[i];
   p.shares[i] += q;
@@ -277,14 +278,16 @@ export function offer(g) {
   const i = current(g).pos;
   return g.land[i] ? levelCost(i) : tiles[i].price;
 }
-function roll(g, p) {
+function roll(g, p, chosen) {
+  const from = p.pos;
   g.step++;
   g.phase = "end";
-  g.die = 1 + Math.floor(Math.random() * 6);
+  g.die = chosen ?? 1 + Math.floor(Math.random() * 6);
   const end = p.pos + g.die;
   if (end >= tiles.length) {
     p.cash += 2000;
-    log(g, p.name + " 经过起点 ＋2,000");
+    p.remote = Math.min(2, (p.remote ?? 1) + 1);
+    log(g, p.name + " 经过起点 ＋2,000 · 补充遥控骰");
   }
   p.pos = end % tiles.length;
   let t = tiles[p.pos],
@@ -332,6 +335,15 @@ function roll(g, p) {
     note = event(g, p, ["交易所送出 10 股", "shares"]);
   else if (t.type === "rest") note = event(g, p, ["带薪度假", 600]);
   else note = "抵达起点 ＋2,000";
+  g.journey = {
+    step: g.step,
+    id: p.id,
+    from,
+    to: p.pos,
+    die: g.die,
+    chosen: !!chosen,
+    note,
+  };
   g.result = note;
   log(g, p.name + " 掷出 " + g.die + " · " + note);
   liquidate(g, p);
@@ -342,7 +354,15 @@ export function act(g, id, { type, i, q }) {
   check(id === p.id && g.phase !== "over", "请等待你的回合");
   if (type === "trade" && g.phase === "roll") trade(g, p, i, q);
   else if (type === "roll" && g.phase === "roll") roll(g, p);
-  else if (type === "buy" && g.phase === "offer") {
+  else if (type === "remote" && g.phase === "roll") {
+    check(
+      Number.isInteger(i) && i >= 1 && i <= 6 && (p.remote ?? 1) > 0,
+      "遥控骰不可用",
+    );
+    p.remote = (p.remote ?? 1) - 1;
+    log(g, p.name + " 使用遥控骰 · " + i + " 点");
+    roll(g, p, i);
+  } else if (type === "buy" && g.phase === "offer") {
     const cost = offer(g),
       l = g.land[p.pos];
     check(p.cash >= cost, "现金不足");

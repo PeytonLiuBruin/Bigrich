@@ -128,3 +128,54 @@ test("room guards, competing joins, replay, reconnection and timeout", async () 
   await call(2, "sync", {}, 100000);
   assert.equal(r.game.step, 1);
 });
+
+test("remote die records each journey, rejects reuse, and refills on completing a circuit", () => {
+  const g = start(["a", "b"], 2),
+    p = current(g);
+  for (const i of [0, 7, 1.8, "4"])
+    assert.throws(() => act(g, 0, { type: "remote", i }));
+  act(g, 0, { type: "remote", i: 4 });
+  assert.equal(p.pos, 4);
+  assert.equal(p.remote, 0);
+  assert.equal(g.journey.chosen, true);
+  assert.equal(g.journey.die, 4);
+  act(g, 0, { type: "end" });
+  act(g, 1, { type: "remote", i: 1 });
+  act(g, 1, { type: "end" });
+  assert.throws(() => act(g, 0, { type: "remote", i: 4 }));
+  p.pos = 27;
+  delete p.remote;
+  act(g, 0, { type: "remote", i: 2 });
+  assert.equal(p.remote, 1);
+  assert.equal(p.cash, 17000);
+  assert.equal(g.journey.from, 27);
+  assert.equal(g.journey.to, 1);
+});
+test("automatically sell multiple holdings when no one stock can cover the rent", () => {
+  const g = start(["a", "b"], 2),
+    p = current(g);
+  p.cash = 0;
+  p.shares = [1, 1, 1, 24];
+  g.land[1] = { level: 3, owner: 1 };
+  act(g, 0, { type: "remote", i: 1 });
+  assert.equal(p.out, false);
+  assert.equal(p.cash, 84 + 60 + 105 + 20 * 49 - 1200);
+  assert.deepEqual(p.shares, [0, 0, 0, 4]);
+  assert.equal(g.players[1].cash, 16200);
+});
+test("all 28 addresses are unique and do not occupy a walking tile", async () => {
+  const { place } = await import("../scene/shapes.js");
+  const { address } = await import("../scene/town.js");
+  const cells = tiles.map((_, i) => place(i).slice(0, 2));
+  const fronts = tiles.map((_, i) => address(i).slice(0, 2));
+  assert.equal(
+    new Set([...cells, ...fronts].map((v) => v.map(Math.round).join(","))).size,
+    56,
+  );
+  for (let i = 0; i < 28; i++) {
+    const [x, z] = cells[i],
+      [u, v] = cells[(i + 1) % 28];
+    assert.equal(Math.hypot(x - u, z - v), 3);
+    assert.ok(fronts.every(([a, b]) => Math.hypot(a - x, b - z) > 2.5));
+  }
+});
