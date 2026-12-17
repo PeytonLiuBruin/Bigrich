@@ -26,11 +26,8 @@ function timer(r, now) {
     return;
   }
   // A roll starts a new journey. Leave enough time for the slowest viewer to see it and read the result.
-  const bought =
-    g.phase === "end" &&
-    g.land[p.pos]?.owner === p.id &&
-    g.result !== g.journey?.note;
-  const delay = g.phase === "roll" ? 2300 : bought ? 3300 : 5400 + g.die * 520;
+  const settled = g.phase === "end" && g.result !== g.journey?.note;
+  const delay = g.phase === "roll" ? 2300 : settled ? 3300 : 5700 + g.die * 520;
   r.due = now + delay;
 }
 function add(r, key, name) {

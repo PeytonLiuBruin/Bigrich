@@ -730,3 +730,70 @@ body:not(.immersive) #tools {
     display: none;
   }
 }
+
+.thinking {
+  background: #152c49ed;
+  color: white;
+  border-radius: 24px;
+  font-size: clamp(14px, 1.2vw, 18px);
+  padding: 11px 18px;
+  box-shadow: 0 3px 0 #1227415c;
+}
+.sign.jail,
+.tile.jail {
+  background: #c9d7f3;
+  --stripe: #4c6586;
+}
+.sign.hospital,
+.tile.hospital {
+  background: #bbfff3;
+  --stripe: #04ac9f;
+}
+.player.staying {
+  border-style: dashed;
+  background: #eef2fb;
+}
+#toast {
+  max-width: min(92vw, 520px);
+  white-space: normal;
+  text-align: center;
+}
+.throw {
+  animation: roll2d var(--spin, 1s) cubic-bezier(0.2, 0.45, 0.47, 1) both;
+  font-size: clamp(26px, 7vmin, 60px);
+}
+@keyframes roll2d {
+  from {
+    transform: translateX(-35%) rotate(-515deg);
+  }
+  50% {
+    transform: translateY(-25%) rotate(-220deg);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (max-width: 760px) {
+  .immersive .controls .pass {
+    padding: 0 9px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .immersive .controls .buy {
+    min-width: 0;
+    padding: 0 10px;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .immersive .player.staying .identity {
+    font-size: 10px;
+  }
+  .immersive .player.staying em {
+    display: inline;
+    font-size: 9px;
+    padding: 0;
+  }
+  .eventName {
+    font-size: 13px;
+  }
+}

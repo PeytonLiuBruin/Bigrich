@@ -179,3 +179,113 @@ test("all 28 addresses are unique and do not occupy a walking tile", async () =>
     assert.ok(fronts.every(([a, b]) => Math.hypot(a - x, b - z) > 2.5));
   }
 });
+
+test("hospital and jail only charge on payment and enforce a single skip", () => {
+  for (const [to, kind, fee] of [
+    [11, "jail", 800],
+    [25, "hospital", 500],
+  ]) {
+    const g = start(["a", "b"], 2),
+      p = g.players[0],
+      b = g.players[1];
+    p.pos = to - 1;
+    p.cash = fee - 1;
+    act(g, 0, { type: "remote", i: 1 });
+    assert.equal(tiles[p.pos].type, kind);
+    assert.equal(g.phase, "stay");
+    for (const type of ["pay", "roll", "buy", "end", "trade"])
+      assert.throws(() => act(g, 0, { type }));
+    assert.equal(p.cash, fee - 1);
+    act(g, 0, { type: "wait" });
+    assert.equal(p.stay, kind);
+    act(g, 0, { type: "end" });
+    b.pos = to - 1;
+    act(g, 1, { type: "remote", i: 1 });
+    act(g, 1, { type: "pay" });
+    assert.equal(b.cash, 15000 - fee);
+    assert.throws(() => act(g, 1, { type: "pay" }));
+    act(g, 1, { type: "end" });
+    assert.equal(g.round, 2);
+    assert.equal(g.turn, 1);
+    assert.equal(p.stay, null);
+    assert.equal(g.skipped.length, 1);
+    auto(g);
+    while (g.turn === 1) auto(g);
+    assert.equal(g.round, 3);
+    assert.equal(g.turn, 0);
+  }
+});
+test("unattended bots make their own decisions during forced stops", () => {
+  for (const cash of [0, 15000]) {
+    const g = start([], 2);
+    g.players[0].pos = 10;
+    g.players[0].cash = cash;
+    act(g, 0, { type: "remote", i: 1 });
+    auto(g);
+    assert.equal(g.phase, "end");
+    assert.equal(current(g).stay, cash === 0 ? "jail" : null);
+    auto(g);
+    assert.equal(g.turn, 1);
+  }
+  const g = start(["a"], 2, 1);
+  current(g).pos = 24;
+  act(g, 0, { type: "remote", i: 1 });
+  assert.equal(g.phase, "end");
+  assert.throws(() => act(g, 0, { type: "pay" }));
+});
+test("server rejects human actions on bot seats and auto-plays a complete turn", async () => {
+  let room;
+  const db = {
+    read: () => structuredClone(room),
+    save: (r) => {
+      room = structuredClone(r);
+      return true;
+    },
+  };
+  const call = (type, data = {}, now = 1) =>
+    handle(
+      db,
+      { code: room?.code, rev: room?.rev, key: "1".repeat(32), type, ...data },
+      now,
+    );
+  await call("create");
+  await call("start", { count: 2, limit: 10 });
+  await call("remote", { i: 1 });
+  await call("end");
+  for (const type of ["advance", "roll", "remote", "buy", "wait", "end"])
+    await assert.rejects(call(type, { i: 1 }));
+  for (let j = 0; j < 3 && room.game.turn === 1; j++)
+    await call("sync", {}, room.due);
+  assert.equal(room.game.turn, 0);
+  assert.equal(room.game.step, 2);
+});
+test("dice rotate even with reduced motion, fit phones and settle on every requested value", async () => {
+  const { PerspectiveCamera, Vector3 } = await import("three");
+  const { dice } = await import("../scene/cast.js");
+  const parent = new PerspectiveCamera(36, 1, 0.1, 100);
+  const roll = dice(parent),
+    root = parent.children[0];
+  const normals = [
+    [0, 0, 1],
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [-1, 0, 0],
+    [0, 0, -1],
+  ];
+  for (const reduced of [true, false])
+    for (let n = 1; n <= 6; n++) {
+      roll(n, 0.22, 390, 844, reduced);
+      const start = root.quaternion.clone();
+      roll(n, 0.55, 390, 844, reduced);
+      assert.ok(start.angleTo(root.quaternion) > 0.2);
+      assert.ok((root.scale.x * 844) / (2 * 2.6 * Math.tan(Math.PI / 10)) < 51);
+      roll(n, 0.83, 390, 844, reduced);
+      assert.ok(
+        new Vector3(...normals[n - 1]).applyQuaternion(root.quaternion).z >
+          0.999,
+      );
+      roll(n, 1);
+      assert.equal(root.visible, false);
+    }
+});

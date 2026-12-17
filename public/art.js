@@ -130,6 +130,13 @@ const icons = {
     path("M11 28V54H53V28L32 9Z", white) +
     path("M4 30 32 5 60 30 54 36 32 17 10 36Z", red) +
     rect(26, 37, 12, 17, yellow),
+  jail:
+    rect(10, 24, 44, 34, yellow, 6) +
+    path("M18 24V18A14 14 0 0 1 46 18V24M32 40V49") +
+    circle(32, 38, 4, ink),
+  hospital:
+    path("M32 56L9 34C-8 14 18 -2 32 16C46 -2 72 14 55 34Z", "#ff7390") +
+    path("M10 31H22L27 23L35 42L40 31H54"),
   luck:
     path(
       "M18 21C18 2 51 1 50 21C50 32 36 31 36 41H25C23 27 38 26 38 20C38 14 29 14 29 22Z",

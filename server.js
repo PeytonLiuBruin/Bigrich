@@ -22,6 +22,7 @@ const types = {
   js: "text/javascript",
   svg: "image/svg+xml",
   webp: "image/webp",
+  mp3: "audio/mpeg",
 };
 createServer(async (req, res) => {
   try {
@@ -36,7 +37,7 @@ createServer(async (req, res) => {
       return res.end(JSON.stringify(await request(db, data)));
     }
     const path = req.url.split("?")[0].slice(1) || "index.html";
-    if (!/^[a-z\d-]+\.(html|css|js|svg|webp)$/.test(path)) throw Error();
+    if (!/^[a-z\d-]+\.(html|css|js|svg|webp|mp3)$/.test(path)) throw Error();
     res.setHeader(
       "Content-Type",
       types[path.split(".").at(-1)] + "; charset=utf-8",

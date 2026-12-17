@@ -179,14 +179,42 @@ export function dice(parent) {
   });
   batch(root);
   root.visible = false;
-  return (n, t) => {
+  const spin = new T.Quaternion(),
+    tilt = new T.Quaternion();
+  const axis = new T.Vector3(0.78, 1, 0.27).normalize();
+  const lean = new T.Vector3(0.92, -0.25, 0.18).normalize();
+  const up = new T.Vector3(0, 1, 0);
+  // The camera is the parent. Project a fixed pixel size so portrait phones keep a clear view.
+  return (n, t, width = 1, height = 1, reduced = false) => {
     root.visible = t < 1;
-    const k = Math.min(1, t / 0.59),
-      e = 1 - (1 - k) ** 2;
-    const bounce = Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k) * 0.44;
-    root.position.set(-0.49 * (1 - e), 0.07 + bounce, -2.6);
-    root.scale.setScalar(0.53 * Math.min(1, t * 7, (1 - t) * 9));
-    root.rotation.set(tau * 2 * e, tau * 1.5 * e, 0.7 * e);
-    root.quaternion.slerp(targets[n - 1], Math.max(0, (k - 0.68) / 0.32));
+    if (!root.visible) return;
+    const depth = 2.6;
+    const unit =
+      (2 * depth * Math.tan(T.MathUtils.degToRad(parent.fov / 2))) / height;
+    const side = Math.min(93, Math.min(width, height) * 0.128);
+    const k = Math.min(1, t / 0.73),
+      e = 1 - (1 - k) ** 1.42;
+    const flight = reduced ? 0 : Math.sin(Math.PI * k);
+    const bounce = Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k) * flight;
+    const top = Math.min(height * 0.22, Math.max(0, height * 0.5 - 160));
+    root.position.set(
+      unit * side * flight * (k - 0.46) * 2.1,
+      unit * (top + side * bounce * 0.82),
+      -depth,
+    );
+    root.scale.setScalar(unit * side * Math.min(1, t * 12, (1 - t) * 10));
+    // Rotate continuously relative to the final face. Avoid interpolation snapping through the result.
+    spin.setFromAxisAngle(
+      reduced ? up : axis,
+      (1 - e) * tau * (reduced ? 0.25 : 1.82),
+    );
+    tilt.setFromAxisAngle(
+      lean,
+      (reduced ? 0 : 1.18) * Math.sin(k * Math.PI * 3) * (1 - k),
+    );
+    root.quaternion
+      .copy(spin)
+      .multiply(tilt)
+      .multiply(targets[n - 1]);
   };
 }

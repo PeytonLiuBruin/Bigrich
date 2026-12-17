@@ -55,3 +55,45 @@ export function decide(g, p, quote, tiles) {
     q = Math.floor(((p.cash - needed - 1700) * risk) / best.value);
   if (q > 0 && g.round < g.limit) return { i: best.i, q };
 }
+
+// A card is valuable when a forced stop or a large rent bill is ahead.
+export function chooseDie(g, p, tiles) {
+  if (!(p.remote ?? 1)) return null;
+  const { risk, reserve } = strategy[p.id];
+  let danger = 0,
+    best = -Infinity,
+    chosen = null;
+  for (let i = 1; i <= 6; i++) {
+    const pos = (p.pos + i) % tiles.length,
+      t = tiles[pos],
+      lot = g.land[pos];
+    const due =
+      lot && lot.owner !== p.id && !p.shield
+        ? t.price * [0, 0.42, 0.88, 1.5][lot.level]
+        : 0;
+    const blocked = g.round < g.limit && ["jail", "hospital"].includes(t.type);
+    if (blocked || due > p.cash * risk) danger++;
+    const upside =
+      lot?.owner === p.id && lot.level < 3 && p.cash > t.price / 2 + reserve
+        ? t.price * 0.5
+        : !lot && t.price && p.cash > t.price + reserve
+          ? t.price * risk
+          : ({ gift: 730, rest: 600, bull: 650, luck: 50, warp: -150 }[
+              t.type
+            ] ?? 0);
+    const score =
+      (pos < p.pos ? 2000 : 0) + upside - due - (blocked ? 2000 : 0);
+    if (score > best) {
+      best = score;
+      chosen = i;
+    }
+  }
+  return danger || g.round === g.limit || p.remote === 2 ? chosen : null;
+}
+export function shouldPay(p, cost, g) {
+  const { reserve, risk } = strategy[p.id];
+  return (
+    p.cash >= cost + reserve &&
+    (g.round + 1 < g.limit || cost <= p.cash * risk * 0.65)
+  );
+}

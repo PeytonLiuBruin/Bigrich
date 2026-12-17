@@ -1,10 +1,19 @@
 import {
+  voiced,
+  unlock,
+  silence,
+  toggleVoice,
+  say,
+  readNews,
+} from "./voice.js";
+import {
   start,
   tiles,
   act,
   auto,
   current,
   styles,
+  stops,
   names,
   offer,
   price,
@@ -95,7 +104,7 @@ function graph(s) {
 }
 function header() {
   $("header").innerHTML =
-    `<div class="brand"><i>${coin}</i><strong>BIGRICH</strong><b>金币大亨</b></div><nav>${btn("online", icon("people") + (room ? (offline ? "重连中" : room.code) : "好友联机"), "push blue")}${btn("sound", icon(sound ? "audio" : "mute"), "push square", sound ? "静音" : "开启音效")}${btn("rules", icon("help"), "push square", "玩法说明")}${btn("reset", icon("reset"), "push square", room ? "离开房间" : "重新开局")}</nav>`;
+    `<div class="brand"><i>${coin}</i><strong>BIGRICH</strong><b>金币大亨</b></div><nav>${btn("online", icon("people") + (room ? (offline ? "重连中" : room.code) : "好友联机"), "push blue")}${btn("sound", icon(sound || voiced() ? "audio" : "mute"), "push square", "声音与语音")}${btn("rules", icon("help"), "push square", "玩法说明")}${btn("reset", icon("reset"), "push square", room ? "离开房间" : "重新开局")}</nav>`;
 }
 function layout(i) {
   return i < 9
@@ -122,14 +131,14 @@ function cell(t, i) {
  ${t.price ? "<small>" + desc + "</small>" : ""}
  ${tokens ? '<span class="tokens n' + occupants.length + '">' + tokens + "</span>" : ""}</button>`;
 }
-let pace = localStorage.brPace || "悠闲",
+let pace = localStorage.brPace === "标准" ? "标准" : "悠闲",
   scenery = null;
 const tempos = {
   悠闲: { throw: 1550, step: 520, think: 2300, read: 3300 },
   标准: { throw: 1040, step: 345, think: 1500, read: 2140 },
-  逐步: { throw: 1550, step: 520, think: null, read: null },
 };
-const tempo = () => tempos[room && pace === "逐步" ? "悠闲" : pace];
+localStorage.brPace = pace;
+const tempo = () => tempos[pace];
 const glyph = (d) =>
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="' +
   d +
@@ -140,6 +149,8 @@ const cross = glyph(
   "M12 2v4m0 12v4M2 12h4m12 0h4M12 4a8 8 0 1 0 .01 0M12 12h.01",
 );
 const specialName = {
+  jail: "监狱",
+  hospital: "医院",
   start: "起点奖励",
   luck: "命运奇遇",
   gift: "好运红包",
@@ -156,7 +167,7 @@ function toolsUI() {
         btn("near", "＋", "push", "拉近") +
         btn("far", "−", "push", "拉远")
       : "") +
-    btn("pace", speedIcon + (room && pace === "逐步" ? "悠闲" : pace), "push") +
+    btn("pace", speedIcon + pace, "push") +
     "</div>" +
     '<div class="dock">' +
     btn(
@@ -223,32 +234,33 @@ function action() {
     msg +
     "</span>";
   let main;
-  if (!isMe && p.bot && !room && pace === "逐步")
-    main = btn(
-      "advance",
+  if (!isMe) {
+    const status = p.bot
+      ? {
+          roll: "正在选路线",
+          offer: "正在估价",
+          stay: "正在权衡费用",
+          end: "正在结算",
+        }[g.phase]
+      : "行动中";
+    main =
+      '<span class="thinking" role="status">' +
       p.name +
-        " · " +
-        (g.phase === "roll"
-          ? "掷骰"
-          : g.phase === "offer"
-            ? "决定买地"
-            : "结束回合"),
-      "push roll wait",
-    );
-  else if (!isMe)
-    main = btn(
-      "log",
-      p.name +
-        (p.bot
-          ? g.phase === "roll"
-            ? " 思考中…"
-            : g.phase === "offer"
-              ? " 考虑买地…"
-              : " 结算中…"
-          : " 行动中…"),
-      "push roll wait",
-    );
-  else if (g.phase === "offer") {
+      " · " +
+      status +
+      "…</span>";
+  } else if (g.phase === "stay") {
+    const stop = stops[tiles[p.pos].type];
+    main =
+      btn("wait", stop.wait + "一回合", "push pass") +
+      btn(
+        "pay",
+        stop.action + money(stop.fee),
+        "push roll buy",
+        "",
+        p.cash < stop.fee,
+      );
+  } else if (g.phase === "offer") {
     const cost = offer(g);
     main =
       btn("end", "放弃", "push pass") +
@@ -262,9 +274,11 @@ function action() {
   } else if (g.phase === "roll")
     main = btn("roll", die() + "掷骰子", "roll push");
   else main = btn("end", "结束回合" + icon("right"), "push roll");
-  const event = tiles[(g.journey?.from + g.die) % 28];
+  const event = stops[tiles[p.pos].type]
+    ? tiles[p.pos]
+    : tiles[(g.journey?.from + g.die) % 28];
   const result =
-    g.phase === "end" && event && !event.price
+    ["stay", "end"].includes(g.phase) && event && !event.price
       ? '<strong class="eventName">' +
         icon(event.type) +
         specialName[event.type] +
@@ -307,8 +321,9 @@ function render() {
         btn(
           "player:" + p.id,
           `
-   ${avatar(p.id)}<span class="identity">${p.name}<em>${p.id === me ? "我" : p.bot ? "AI" : "好友"}</em></span>${p.out ? "已破产" : money(p.cash)}<span class="prop">${icon("house")}${lots(g, p.id).length}</span>`,
-          "player p" +
+   ${avatar(p.id)}<span class="identity">${p.name}<em>${p.stay ? stops[p.stay].wait : p.id === me ? "我" : p.bot ? "AI" : "好友"}</em></span>${p.out ? "已破产" : money(p.cash)}<span class="prop">${icon("house")}${lots(g, p.id).length}</span>`,
+          (p.stay ? "staying " : "") +
+            "player p" +
             p.id +
             (current(g) === p ? " active" : "") +
             (p.out ? " out" : ""),
@@ -349,8 +364,7 @@ function scheduleBot() {
     scenery?.all() ||
     moving ||
     !current(g).bot ||
-    g.phase === "over" ||
-    pace === "逐步"
+    g.phase === "over"
   )
     return;
   botTimer = setTimeout(
@@ -367,7 +381,9 @@ function scheduleBot() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function move(fn) {
   if (moving) return;
-  const step = g.step,
+  const round = g.round,
+    turn = g.turn,
+    step = g.step,
     before = g.phase;
   fn();
   const journey = g.journey;
@@ -401,10 +417,26 @@ async function move(fn) {
       if (scenery) {
         scenery.view();
         toolsUI();
-        await scenery.travel(id, from, n, to, tempo(), report);
+        await scenery.travel(id, from, n, to, tempo(), report, () =>
+          say("d" + n),
+        );
       } else {
-        a.innerHTML = '<span class="throw">' + die(n) + "</span>";
-        await sleep(tempo().throw);
+        const delay = tempo().throw;
+        a.innerHTML =
+          '<span class="throw" style="--spin:' +
+          delay * 0.73 +
+          'ms">' +
+          die(n) +
+          "</span>";
+        const diceEl = a.querySelector(".throw");
+        const anim = setInterval(() => {
+          diceEl.innerHTML = die(1 + Math.floor(Math.random() * 6));
+        }, 95);
+        await sleep(delay * 0.73);
+        clearInterval(anim);
+        diceEl.innerHTML = die(n);
+        say("d" + n);
+        await sleep(delay * 0.27);
         for (let k = 1; k <= n; k++) {
           let i = (from + k) % 28;
           const token = $('#board .tokens .avatar[data-p="' + id + '"]');
@@ -433,16 +465,53 @@ async function move(fn) {
     }
   }
   render();
-  if (g.phase === "over" && before !== "over") show("score");
+  if (g.phase === "over" && before !== "over") {
+    say("over");
+    show("score");
+    return;
+  }
+  if (g.phase === "roll" && (g.turn !== turn || round !== g.round)) {
+    if (g.skipped?.length) toast(g.skipped.join(" · "));
+    const p = current(g);
+    if (p.bot) say("a" + p.id, "", p.id);
+    else if (own()) say(round === g.round ? "turn" : "news");
+  } else if (g.phase !== "roll" && (g.step !== step || g.phase !== before)) {
+    const p = current(g),
+      type = tiles[p.pos].type;
+    const personaKey = p.bot && p.id;
+    if (g.phase === "stay") say(type);
+    else if (g.phase === "offer") {
+      if (personaKey) say("b" + p.id, "", p.id);
+    } else if (before === "stay")
+      say(p.stay ? "skip" : type === "jail" ? "bail" : "heal");
+    else if (g.result.includes("免租")) say("shield");
+    else if (g.result.includes("租金")) {
+      if (g.land[p.pos]?.owner === me) say("collect");
+      else if (personaKey) say("r" + p.id, "", p.id);
+      else say("rent");
+    } else if (g.result.startsWith("买下") || g.result.startsWith("升级")) {
+      if (personaKey) say("c" + p.id, "", p.id);
+      else say(g.result.startsWith("买下") ? "buy" : "upgrade");
+    } else if (!tiles[p.pos].price)
+      say(
+        type,
+        ["luck", "gift"].includes(type)
+          ? g.result.replace("−", "扣除").replace("＋", "获得")
+          : "",
+      );
+  }
 }
 function stats(p) {
   const arr = lots(g, p.id);
   return `<div class="profile">${avatar(p.id)}<b>${p.name}</b> ${p.bot ? styles[p.id] + "型 AI" : ""}</div>
- <p>总资产 ${money(worth(g, p))}　现金 ${money(p.cash)}</p><p>股票市值 ${money(portfolio(g, p))}　免租金牌 × ${p.shield}</p>
+ ${p.stay ? "<p>" + stops[p.stay].wait + "中 · 下轮暂停行动</p>" : ""}<p>总资产 ${money(worth(g, p))}　现金 ${money(p.cash)}</p><p>股票市值 ${money(portfolio(g, p))}　免租金牌 × ${p.shield}</p>
  ${g.stocks.map((s, i) => (p.shares[i] ? "<p>" + s.name + "　" + p.shares[i] + " 股</p>" : "")).join("")}
  <h3>名下地产 · ${arr.length}</h3>${arr.map((i) => btn("tile:" + i, tiles[i].name + " Lv." + g.land[i].level, "tag")).join("") || "还没有购入地产"}`;
 }
 const desc = {
+  jail: "停在监狱时，选择服刑停一回合，或花 800 金币保释。最后一轮免停留。",
+  hospital:
+    "停在医院时，选择住院停一回合，或花 500 金币加急治疗。最后一轮免停留。",
   start: "经过或抵达起点，领取 2,000 金币。",
   gift: "抽取一个意想不到的现金红包。",
   luck: "抽取随机事件，可能获得股票、现金、免租金牌，也可能遇到破财的怪事。",
@@ -522,12 +591,29 @@ function show(type, refresh = false) {
   let title = "",
     body = "";
   switch (name) {
+    case "sound":
+      title = "声音与语音";
+      body =
+        '<div class="tabs">' +
+        btn(
+          "effects",
+          "音效" + (sound ? " · 开" : " · 关"),
+          sound ? "selected" : "",
+        ) +
+        btn(
+          "voice",
+          "中文语音" + (voiced() ? " · 开" : " · 关"),
+          voiced() ? "selected" : "",
+        ) +
+        "</div><p>中文语音会播报骰子点数、角色台词和到站结果。点击快讯也可以听新闻。</p><p>内置普通话语音包。设备有本地中文声音时，还可以朗读动态事件。无需付费密钥。</p>" +
+        btn("listen", "试听语音", "push primary", "", !voiced());
+      break;
     case "pace":
       title = "回合节奏";
       body =
         '<div class="tabs">' +
         Object.keys(tempos)
-          .filter((k) => !room || k !== "逐步")
+
           .map((k) =>
             btn("speed:" + k, k, tempo() === tempos[k] ? "selected" : ""),
           )
@@ -535,7 +621,7 @@ function show(type, refresh = false) {
         "</div><p>悠闲模式每格约半秒，到站后留出时间查看结果。标准模式适合熟悉路线后使用。</p>" +
         (room
           ? "<p>联机节奏只影响本机动画，所有人共用服务器回合。</p>"
-          : "<p>逐步模式下，NPC 每次掷骰、买地和结算都等你点击后继续。打开面板时，单人局自动暂停。</p>");
+          : "<p>AI 会自行交易、选择骰子、买地和结算。单人局查看全图或打开面板时自动暂停，返回后自动继续。</p>");
       break;
     case "cards": {
       const p = g.players[me],
@@ -574,7 +660,7 @@ function show(type, refresh = false) {
     }
     case "rules":
       title = "怎么玩";
-      body = `<h3>看清街区</h3><p>拖动画面旋转或调整距离，点全图查看路线，点定位图标回到角色。遥控骰能直接指定 1–6 点，经过起点可补充。单人局选择逐步模式可以手动推进 AI 回合。</p><h3>经营金币湾</h3><p>每人带 15,000 金币从起点沿箭头出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
+      body = `<h3>看清街区</h3><p>拖动画面旋转或调整距离，点全图查看路线，点定位图标回到角色。遥控骰能直接指定 1–6 点，经过起点可补充。AI 会自己决定是否使用遥控骰、买地和付费脱身。</p><h3>监狱和医院</h3><p>进入监狱可花 800 金币保释，到医院可花 500 金币加急治疗。也可以省下现金，跳过下一次行动。停留期间仍能收租，最后一轮免停留。</p><h3>经营金币湾</h3><p>每人带 15,000 金币从起点沿箭头出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
  <h3>先交易，再掷骰</h3><p>每轮新闻影响一只股票，其他股票随机波动。自己掷骰前可自由买卖，红涨绿跌。掷骰后休市，下一轮重新开盘。</p>
  <h3>买地收租</h3><p>停在空地可买入，再次停留可半价升级，最高 3 级。对手经过无需付费，停下才付租金。点击格子可查租金。</p>
  <p>余额不足时依次自动卖股、按投入的七折变卖地产，仍欠款则破产。点击玩家查看持仓和地产。</p>
@@ -599,20 +685,24 @@ function show(type, refresh = false) {
       break;
     case "news":
       title = "金币湾快讯";
-      body = g.headline
-        .map(
-          (h) =>
-            "<article>第 " +
-            h.round +
-            " 轮　" +
-            g.stocks[h.i].name +
-            " " +
-            val(+h.delta) +
-            "<p>" +
-            h.text +
-            "</p></article>",
-        )
-        .join("");
+      body =
+        (voiced()
+          ? btn("read", icon("audio") + "朗读今日快讯", "tag")
+          : btn("sound", "开启语音播报", "tag")) +
+        g.headline
+          .map(
+            (h) =>
+              "<article>第 " +
+              h.round +
+              " 轮　" +
+              g.stocks[h.i].name +
+              " " +
+              val(+h.delta) +
+              "<p>" +
+              h.text +
+              "</p></article>",
+          )
+          .join("");
       break;
     case "log":
       title = "对局记录";
@@ -682,7 +772,10 @@ function close() {
   modal = "";
   dialog.close();
 }
-dialog.addEventListener("close", scheduleBot);
+dialog.addEventListener("close", () => {
+  silence();
+  scheduleBot();
+});
 dialog.addEventListener("cancel", () => (modal = ""));
 dialog.addEventListener("click", (e) => {
   if (
@@ -818,6 +911,10 @@ document.addEventListener("click", async (e) => {
   const a = target.dataset.a,
     [type, arg] = a.split(":"),
     n = +arg;
+  if (window.AudioContext) {
+    audio ??= new AudioContext();
+    unlock(audio);
+  }
   beep();
   try {
     switch (type) {
@@ -836,23 +933,32 @@ document.addEventListener("click", async (e) => {
         scheduleBot();
         return toolsUI();
       case "speed":
+        if (!Object.hasOwn(tempos, arg)) return;
         pace = arg;
         localStorage.brPace = arg;
         close();
         return render();
-      case "advance":
-        if (!room && current(g).bot) return move(() => auto(g));
-        return;
       case "remote":
         close();
         if (room) return send("remote", { i: n });
         return move(() => act(g, me, { type: "remote", i: n }));
       case "close":
         return close();
-      case "sound":
+      case "effects":
         sound = !sound;
         localStorage.quiet = sound ? "0" : "1";
-        return header();
+        header();
+        return show("sound");
+      case "voice":
+        toggleVoice();
+        header();
+        show("sound");
+        if (voiced()) say("hello", "", 0, () => toast("语音加载失败，请重试"));
+        return;
+      case "listen":
+        return say("hello", "", 0, () => toast("语音加载失败，请重试"));
+      case "read":
+        return readNews(last().text, () => toast("语音加载失败，请重试"));
       case "new":
         close();
         scenery?.view();
@@ -905,6 +1011,8 @@ document.addEventListener("click", async (e) => {
             : p.shares[i];
         return show(modal, true);
       }
+      case "pay":
+      case "wait":
       case "order":
       case "buy":
       case "end":

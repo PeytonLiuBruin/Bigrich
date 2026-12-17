@@ -1,4 +1,4 @@
-import { decide } from "./npc.js";
+import { decide, chooseDie, shouldPay } from "./npc.js";
 
 export const tiles = [
   ["起点", "start"],
@@ -12,7 +12,7 @@ export const tiles = [
   ["交易所", "bull"],
   ["椰子湾", 1400],
   ["冲浪店", 1500],
-  ["奇遇", "luck"],
+  ["监狱", "jail"],
   ["珊瑚岛", 1650],
   ["帆船港", 1800],
   ["度假村", "rest"],
@@ -26,7 +26,7 @@ export const tiles = [
   ["传送门", "warp"],
   ["熊猫园", 2750],
   ["竹林街", 2850],
-  ["奇遇", "luck"],
+  ["医院", "hospital"],
   ["黄金港", 3000],
   ["首富路", 3200],
 ].map(([name, n], i) => ({
@@ -35,6 +35,22 @@ export const tiles = [
   type: typeof n === "number" ? "land" : n,
   zone: i < 8 ? 0 : i < 14 ? 1 : i < 22 ? 2 : 3,
 }));
+export const stops = {
+  jail: {
+    name: "监狱",
+    action: "保释",
+    fee: 800,
+    wait: "服刑",
+    exit: "刑满释放",
+  },
+  hospital: {
+    name: "医院",
+    action: "加急治疗",
+    fee: 500,
+    wait: "住院",
+    exit: "康复出院",
+  },
+};
 export const names = ["小橘", "阿柴", "团团", "桃子"];
 export const styles = ["机灵", "进取", "稳健", "逆向"];
 const stocks = [
@@ -80,6 +96,8 @@ const gifts = [
   ["替外星人指路收到小费", 680],
 ];
 const events = [
+  ["冒充财神爷收过路费，被押到监狱", "jail"],
+  ["骑购物车漂移翻车，送往医院", "hospital"],
   ["给鸽子办婚礼，随了份子钱", -400],
   ["被扫地机器人追尾，收到赔偿", 650],
   ["买了隐形雨伞，没找到伞", -350],
@@ -133,6 +151,7 @@ export function player(id, name, bot = false) {
     cost: [0, 0, 0, 0],
     shield: 0,
     remote: 1,
+    stay: null,
     out: false,
   };
 }
@@ -200,14 +219,23 @@ function finish(g) {
   log(g, "本局结束，按总资产排名");
 }
 function next(g) {
-  do {
+  g.skipped = [];
+  while (true) {
     g.turn = (g.turn + 1) % g.players.length;
     if (!g.turn) {
       if (g.round >= g.limit) return finish(g);
       g.round++;
       open(g);
     }
-  } while (current(g).out);
+    const p = current(g);
+    if (p.out) continue;
+    if (!p.stay) break;
+    const stop = stops[p.stay];
+    p.stay = null;
+    const msg = p.name + " " + stop.wait + "停一回合，" + stop.exit;
+    g.skipped.push(msg);
+    log(g, msg);
+  }
   g.phase = "roll";
   g.die = 0;
   g.result = "";
@@ -256,7 +284,15 @@ function liquidate(g, p) {
     if (g.players.filter((x) => !x.out).length < 2) finish(g);
   }
 }
+function arrive(g, p, type) {
+  const stop = stops[type];
+  p.pos = tiles.findIndex((t) => t.type === type);
+  if (g.round >= g.limit) return "最后一轮，免停留";
+  g.phase = "stay";
+  return stop.wait + "停一回合，或" + stop.fee + "金币" + stop.action;
+}
 function event(g, p, [text, value]) {
+  if (stops[value]) return text + " · " + arrive(g, p, value);
   if (value === "bonus") value = 400 + lots(g, p.id).length * 180;
   if (value === "shield") {
     p.shield++;
@@ -329,7 +365,8 @@ function roll(g, p, chosen) {
         note += " · 付给" + owner.name + " 租金 " + due;
       }
     } else note += " · 已满级";
-  } else if (t.type === "luck" || t.type === "gift")
+  } else if (stops[t.type]) note = arrive(g, p, t.type);
+  else if (t.type === "luck" || t.type === "gift")
     note = event(g, p, pick(t.type === "luck" ? events : gifts));
   else if (t.type === "bull")
     note = event(g, p, ["交易所送出 10 股", "shares"]);
@@ -362,6 +399,19 @@ export function act(g, id, { type, i, q }) {
     p.remote = (p.remote ?? 1) - 1;
     log(g, p.name + " 使用遥控骰 · " + i + " 点");
     roll(g, p, i);
+  } else if (g.phase === "stay" && (type === "pay" || type === "wait")) {
+    const kind = tiles[p.pos].type,
+      stop = stops[kind];
+    if (type === "pay") {
+      check(p.cash >= stop.fee, "现金不足");
+      p.cash -= stop.fee;
+      g.result = stop.action + "成功 −" + stop.fee + " · 下轮正常行动";
+    } else {
+      p.stay = kind;
+      g.result = stop.wait + " · 下轮暂停行动";
+    }
+    log(g, p.name + " " + g.result);
+    g.phase = "end";
   } else if (type === "buy" && g.phase === "offer") {
     const cost = offer(g),
       l = g.land[p.pos];
@@ -380,7 +430,11 @@ export function auto(g) {
   if (g.phase === "roll") {
     const order = decide(g, p, offer(g), tiles);
     if (order) act(g, id, { type: "trade", ...order });
-    act(g, id, { type: "roll" });
+    const i = p.bot ? chooseDie(g, p, tiles) : null;
+    act(g, id, i ? { type: "remote", i } : { type: "roll" });
+  } else if (g.phase === "stay") {
+    const cost = stops[tiles[p.pos].type].fee;
+    act(g, id, { type: shouldPay(p, cost, g) ? "pay" : "wait" });
   } else if (g.phase === "offer" && decide(g, p, offer(g), tiles))
     act(g, id, { type: "buy" });
   else act(g, id, { type: "end" });

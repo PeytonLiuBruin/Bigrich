@@ -265,8 +265,76 @@ function beach(p, x, z, c) {
   box(p, c, x + 0.6, 0.069, z + 0.437, 0.742, 0.051, 1.669);
   box(p, ivory, x + 0.6, 0.1, z + 1, 0.742, 0.01, 0.18);
 }
+function civic(p, jail) {
+  const accent = jail ? 0x485375 : 0x09bca9,
+    wall = jail ? 0x9aa8c0 : ivory;
+  box(p, accent, 0, 0.19, 0, 2.89, 0.34, 2.65, true);
+  box(p, wall, 0, 1.28, 0, 2.67, 2.14, 2.27, true);
+  box(p, accent, 0, 2.31, 0, 2.88, 0.23, 2.49, true);
+  for (const s of [-1, 1]) {
+    for (const y of [0.88, 1.76]) {
+      box(p, navy, s * 0.886, y, 1.152, 0.62, 0.615, 0.062);
+      box(
+        p,
+        jail ? 0x27324b : 0x76d8e3,
+        s * 0.886,
+        y,
+        1.195,
+        0.516,
+        0.531,
+        0.034,
+      );
+      for (const i of [-1, 0, 1])
+        box(
+          p,
+          jail ? 0xbecadb : ivory,
+          s * 0.886 + i * 0.161,
+          y,
+          1.234,
+          0.04,
+          0.608,
+          0.045,
+        );
+    }
+    box(p, accent, s * 1.339, 1.42, 0, 0.052, 0.91, 1.52);
+    for (let i = -2; i <= 2; i++)
+      box(p, wall, s * 1.378, 1.42, i * 0.282, 0.048, 0.88, 0.069);
+  }
+  box(p, navy, 0, 0.959, 1.16, 0.94, 1.406, 0.112, true);
+  if (jail) {
+    for (let i = -2; i <= 2; i++)
+      box(p, 0xb0bed8, i * 0.171, 1, 1.264, 0.073, 1.333, 0.068);
+    box(p, gold, 0, 1.955, 1.19, 0.99, 0.365, 0.11, true);
+    for (let i = -1; i <= 1; i++)
+      box(p, ink, i * 0.255, 1.955, 1.254, 0.132, 0.336, 0.025).rotation.z =
+        -0.33;
+    ring(p, navy, 0, 3.126, 0, 0.303, 0.085);
+    box(p, gold, 0, 2.823, 0, 0.956, 0.691, 0.481, true);
+    ball(p, ink, 0, 2.929, 0.25, 0.1);
+    box(p, ink, 0, 2.793, 0.25, 0.086, 0.19, 0.052);
+    for (const s of [-1, 1]) {
+      tube(p, accent, s * 1.11, 2.495, 0, 0.202, 0.163);
+      ball(p, red, s * 1.11, 2.654, 0, 0.152, 0.21, 0.152);
+    }
+  } else {
+    for (const s of [-1, 1])
+      box(p, 0x82e5ee, s * 0.213, 0.99, 1.241, 0.395, 1.264, 0.045);
+    box(p, accent, 0, 1.69, 1.334, 1.222, 0.17, 0.495, true);
+    // A raised heart marks the clinic.
+    for (const s of [-1, 1])
+      ball(p, 0xfa4372, s * 0.23, 2.943, 0, 0.32, 0.32, 0.239);
+    box(p, 0xfa4372, 0, 2.763, 0, 0.632, 0.632, 0.361, true).rotation.z =
+      Math.PI / 4;
+    bar(p, ivory, [-0.329, 2.887, 0.253], [-0.133, 2.887, 0.253], 0.033);
+    bar(p, ivory, [-0.133, 2.887, 0.253], [0, 3.018, 0.253], 0.033);
+    bar(p, ivory, [0, 3.018, 0.253], [0.111, 2.724, 0.253], 0.033);
+    bar(p, ivory, [0.111, 2.724, 0.253], [0.18, 2.887, 0.253], 0.033);
+    bar(p, ivory, [0.18, 2.887, 0.253], [0.35, 2.887, 0.253], 0.033);
+  }
+}
 function special(p, type) {
-  if (type === "luck") {
+  if (type === "hospital" || type === "jail") civic(p, type === "jail");
+  else if (type === "luck") {
     box(p, 0x8851dd, 0, 1.183, 0, 1.54, 1.54, 1.54, true).rotation.y = 0.16;
     const f = group(p, 0, 1.183, 0, 0.16);
     for (const s of [-1, 1]) {
@@ -384,6 +452,8 @@ export function town(parent, tiles) {
       a = group(p, x, 0, z, (s * Math.PI) / 2);
     const c =
       {
+        jail: 0x99abc7,
+        hospital: 0x88f6dc,
         luck: 0xbd8afb,
         gift: 0xff8579,
         start: 0xffd446,

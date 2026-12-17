@@ -19,13 +19,15 @@ const diff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const smooth = (t) => t * t * (3 - 2 * t);
 const motion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function tween(ms, step) {
-  const start = performance.now();
+function tween(ms, step, keepFrames = false) {
+  let elapsed = 0,
+    previous = performance.now();
   return new Promise((resolve) => {
     function draw() {
-      const t = document.hidden
-        ? 1
-        : Math.min((performance.now() - start) / ms, 1);
+      const now = performance.now();
+      elapsed += Math.min(now - previous, keepFrames ? 85 : Infinity);
+      previous = now;
+      const t = document.hidden ? 1 : Math.min(elapsed / ms, 1);
       step(t);
       if (t >= 1) resolve();
       else requestAnimationFrame(draw);
@@ -407,13 +409,24 @@ export function world(host, tiles, inspect) {
     view,
     all: () => overview,
     zoomBy: (f) => (zoom = clamp(zoom * f, 0.66, 1.43)),
-    async travel(id, from, n, to, tempo, note) {
+    async travel(id, from, n, to, tempo, note, announce) {
       view();
       rolling = true;
       pointerStart = null;
       const a = actors[id].root;
       try {
-        await tween(tempo.throw, (t) => roll(n, motion && t < 1 ? 0.88 : t));
+        let said = false;
+        await tween(
+          tempo.throw,
+          (t) => {
+            roll(n, t, width, height, motion);
+            if (!said && t >= 0.73) {
+              said = true;
+              announce();
+            }
+          },
+          true,
+        );
         rolling = false;
         walking = id;
         a.scale.setScalar(1);
