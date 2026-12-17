@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   start,
+  openingDuration,
+  turnOrder,
   act,
   auto,
   current,
@@ -12,7 +14,13 @@ import {
 } from "../public/game.js";
 import { handle } from "../rooms.js";
 
-test("trades, cost basis and phase guards", () => {
+// Keep fixed seats for scenarios that refer to specific owners and balances.
+function seatOrder(t) {
+  t.mock.method(Math, "random", () => 0.99);
+}
+
+test("trades, cost basis and phase guards", (t) => {
+  seatOrder(t);
   const g = start(),
     p = current(g),
     order = { type: "trade", i: 0, q: 5 };
@@ -86,7 +94,8 @@ test("100 complete games preserve balances, ownership and news direction", () =>
     }
   }
 });
-test("room guards, competing joins, replay, reconnection and timeout", async () => {
+test("room guards, competing joins, replay, reconnection and timeout", async (t) => {
+  seatOrder(t);
   let r;
   const db = {
     read: () => structuredClone(r),
@@ -107,7 +116,7 @@ test("room guards, competing joins, replay, reconnection and timeout", async () 
         type,
         ...data,
       },
-      now,
+      r?.game ? now + openingDuration : now,
     );
   const first = await call(1, "create");
   assert.ok(!JSON.stringify(first).includes("key"));
@@ -129,7 +138,8 @@ test("room guards, competing joins, replay, reconnection and timeout", async () 
   assert.equal(r.game.step, 1);
 });
 
-test("remote die records each journey, rejects reuse, and refills on completing a circuit", () => {
+test("remote die records each journey, rejects reuse, and refills on completing a circuit", (t) => {
+  seatOrder(t);
   const g = start(["a", "b"], 2),
     p = current(g);
   for (const i of [0, 7, 1.8, "4"])
@@ -151,7 +161,8 @@ test("remote die records each journey, rejects reuse, and refills on completing 
   assert.equal(g.journey.from, 27);
   assert.equal(g.journey.to, 1);
 });
-test("automatically sell multiple holdings when no one stock can cover the rent", () => {
+test("automatically sell multiple holdings when no one stock can cover the rent", (t) => {
+  seatOrder(t);
   const g = start(["a", "b"], 2),
     p = current(g);
   p.cash = 0;
@@ -180,7 +191,8 @@ test("all 28 addresses are unique and do not occupy a walking tile", async () =>
   }
 });
 
-test("hospital and jail only charge on payment and enforce a single skip", () => {
+test("hospital and jail only charge on payment and enforce a single skip", (t) => {
+  seatOrder(t);
   for (const [to, kind, fee] of [
     [11, "jail", 800],
     [25, "hospital", 500],
@@ -215,7 +227,8 @@ test("hospital and jail only charge on payment and enforce a single skip", () =>
     assert.equal(g.turn, 0);
   }
 });
-test("unattended bots make their own decisions during forced stops", () => {
+test("unattended bots make their own decisions during forced stops", (t) => {
+  seatOrder(t);
   for (const cash of [0, 15000]) {
     const g = start([], 2);
     g.players[0].pos = 10;
@@ -233,7 +246,8 @@ test("unattended bots make their own decisions during forced stops", () => {
   assert.equal(g.phase, "end");
   assert.throws(() => act(g, 0, { type: "pay" }));
 });
-test("server rejects human actions on bot seats and auto-plays a complete turn", async () => {
+test("server rejects human actions on bot seats and auto-plays a complete turn", async (t) => {
+  seatOrder(t);
   let room;
   const db = {
     read: () => structuredClone(room),
@@ -242,7 +256,7 @@ test("server rejects human actions on bot seats and auto-plays a complete turn",
       return true;
     },
   };
-  const call = (type, data = {}, now = 1) =>
+  const call = (type, data = {}, now = room?.game ? 1 + openingDuration : 1) =>
     handle(
       db,
       { code: room?.code, rev: room?.rev, key: "1".repeat(32), type, ...data },
@@ -290,7 +304,8 @@ test("dice rotate even with reduced motion, fit phones and settle on every reque
     }
 });
 
-test("tomatoes are limited to idle opponents and never invalidate a concurrent move", async () => {
+test("tomatoes are limited to idle opponents and never invalidate a concurrent move", async (t) => {
+  seatOrder(t);
   let room;
   const db = {
     read: () => structuredClone(room),
@@ -310,13 +325,14 @@ test("tomatoes are limited to idle opponents and never invalidate a concurrent m
         type,
         ...data,
       },
-      now,
+      room?.game ? now + openingDuration : now,
     );
   await call(1, "create");
   await call(2, "join");
   await call(3, "join");
   await assert.rejects(call(2, "tomato", 5000));
   const initial = await call(1, "start", 100, { count: 3, limit: 10 });
+  await assert.rejects(call(1, "roll", 99), /正在决定先后顺序/);
   await assert.rejects(call(2, "tomato", 5099));
   await assert.rejects(call(1, "tomato", 5100));
   const [a, b] = await Promise.all([
@@ -343,7 +359,8 @@ test("tomatoes are limited to idle opponents and never invalidate a concurrent m
   assert.equal((await call(1, "tomato", 22500)).tomatoes.at(-1).to, 1);
 });
 
-test("each bot has a distinct audio pack and situational lines", async () => {
+test("each bot has a distinct audio pack and situational lines", async (t) => {
+  seatOrder(t);
   const { actorLine } = await import("../public/reactions.js");
   const { lines } = await import("../public/lines.js");
   const g = start();
@@ -380,4 +397,93 @@ test("each bot has a distinct audio pack and situational lines", async () => {
     hear("end", 8, "送出 10 股");
     assert.equal(spoken.size, 22);
   }
+});
+test("a higher die wins, tied dice use a separate roll and keep stable seat IDs", (t) => {
+  const draws = [0.01, 0.95, 0.36, 0.91, 0.02, 0.94];
+  t.mock.method(Math, "random", () => draws.shift() ?? 0.3);
+  const g = start(["A", "B", "C", "D"], 4, 2);
+  assert.deepEqual(g.rolls, [[1], [6, 1], [3], [6, 6]]);
+  assert.deepEqual(g.order, [3, 1, 2, 0]);
+  assert.equal(g.turn, 3);
+  assert.equal(g.step, 0);
+  assert.equal(g.die, 0);
+  assert.ok(
+    g.players.every((p, i) => p.pos === 0 && p.remote === 1 && p.id === i),
+  );
+  assert.throws(() => act(g, 0, { type: "roll" }));
+  for (const id of [3, 1, 2, 0]) {
+    assert.equal(g.turn, id);
+    assert.equal(g.round, 1);
+    act(g, id, { type: "remote", i: 1 });
+    act(g, id, { type: "end" });
+  }
+  assert.equal(g.turn, 3);
+  assert.equal(g.round, 2);
+  assert.equal(g.headline.length, 2);
+  assert.equal(g.headline[0].round, 2);
+});
+test("out players and missed turns wrap once per dice order, including before the first seat", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const g = start(["A", "B", "C", "D"], 4, 2);
+  assert.deepEqual(g.order, [3, 2, 1, 0]);
+  assert.equal(new Set(g.rolls.map((r) => r[1])).size, 4);
+  g.players[2].out = true;
+  g.players[1].stay = "jail";
+  act(g, 3, { type: "remote", i: 1 });
+  act(g, 3, { type: "end" });
+  assert.equal(g.turn, 0);
+  assert.equal(g.round, 1);
+  assert.equal(g.skipped.length, 1);
+  g.players[3].stay = "hospital";
+  act(g, 0, { type: "remote", i: 1 });
+  act(g, 0, { type: "end" });
+  assert.equal(g.turn, 1);
+  assert.equal(g.round, 2);
+  assert.equal(g.headline.length, 2);
+  for (const id of [1, 0]) {
+    act(g, id, { type: "roll" });
+    act(g, id, { type: "end" });
+  }
+  assert.equal(g.phase, "over");
+  assert.equal(g.round, 2);
+  assert.equal(g.headline.length, 2);
+  delete g.order;
+  delete g.rolls;
+  assert.deepEqual(turnOrder(g), [0, 1, 2, 3]);
+});
+test("server shares the opening result and starts the first bot clock after the reveal", async (t) => {
+  t.mock.method(Math, "random", () => 0);
+  let room;
+  const db = {
+    read: () => structuredClone(room),
+    save: (r) => {
+      room = structuredClone(r);
+      return true;
+    },
+  };
+  const call = (type, now = 100) =>
+    handle(
+      db,
+      {
+        type,
+        key: "1".repeat(32),
+        code: room?.code,
+        rev: room?.rev,
+        count: 2,
+        limit: 10,
+        order: [0, 1],
+      },
+      now,
+    );
+  await call("create");
+  const view = await call("start");
+  assert.deepEqual(view.game.order, [1, 0]);
+  assert.equal(view.openingMs, openingDuration);
+  assert.equal(view.due, 100 + openingDuration + 2300);
+  const resume = await call("join", 1100);
+  assert.deepEqual(resume.game.rolls, view.game.rolls);
+  assert.equal(resume.openingMs, openingDuration - 1000);
+  await call("sync", view.due);
+  assert.equal(room.game.step, 1);
+  assert.equal(room.game.journey.id, 1);
 });

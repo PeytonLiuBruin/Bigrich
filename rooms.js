@@ -1,4 +1,11 @@
-import { start, act, auto, check, current } from "./public/game.js";
+import {
+  start,
+  act,
+  auto,
+  check,
+  current,
+  openingDuration,
+} from "./public/game.js";
 import { idleDelay } from "./public/reactions.js";
 import { randomInt, createHash } from "node:crypto";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -16,6 +23,7 @@ const view = (r, me, now) => ({
   due: r.due,
   threw: r.thrown?.includes(me) ?? false,
   actionRev: r.actionRev ?? r.rev,
+  openingMs: Math.max(0, (r.actedAt ?? now) - now),
   idleMs: Math.max(0, now - (r.actedAt ?? now)),
   tomatoes: (r.tomatoes ?? []).filter((t) => now - t.at < 8000),
 });
@@ -121,9 +129,11 @@ export async function handle(db, b, now = Date.now()) {
           r.game = null;
         } else {
           check(r.game && me === r.game.turn, "请等待你的回合");
+          check(!(now < r.actedAt), "正在决定先后顺序");
           act(r.game, me, b);
         }
-        if (type !== "tomato") timer(r, now);
+        if (type !== "tomato")
+          timer(r, type === "start" ? now + openingDuration : now);
       }
     }
     const old = r.rev++;

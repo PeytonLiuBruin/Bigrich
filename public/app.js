@@ -1,3 +1,4 @@
+import { showOpening } from "./opening.js";
 import { lines } from "./lines.js";
 import { actorLine, idleDelay } from "./reactions.js";
 import { tomato, toss } from "./tomato.js";
@@ -11,6 +12,8 @@ import {
 } from "./voice.js";
 import {
   start,
+  turnOrder,
+  openingDuration,
   tiles,
   act,
   auto,
@@ -42,7 +45,8 @@ const avatar = (id) =>
 const money = (n) => `<span class="money">${coin}${num(n)}</span>`;
 const val = (n, label = fmt(n)) =>
   `<b class="${n > 0 ? "up" : n < 0 ? "down" : ""}">${label}</b>`;
-let solo = JSON.parse(localStorage.bigrich3 || "null") || start(),
+const saved = JSON.parse(localStorage.bigrich3 || "null");
+let solo = saved || start(),
   g = solo,
   room = null,
   me = 0;
@@ -303,6 +307,22 @@ function action() {
     "</div>"
   );
 }
+async function beginGame(duration = openingDuration) {
+  moving = true;
+  try {
+    render();
+    await showOpening(g, me, duration, (hz) => {
+      if (audio) beep(hz);
+    });
+  } finally {
+    moving = false;
+    idleSince = performance.now();
+    soloThrew = false;
+    scheduleBot();
+    offerTomato();
+  }
+  if (audio) say(current(g).bot ? actorLine(g) : "turn");
+}
 function render() {
   clearTimeout(botTimer);
   header();
@@ -325,7 +345,8 @@ function render() {
     "<h2>" +
     icon("people") +
     '玩家资产<small>现金 / 地产</small></h2><div class="rows">' +
-    g.players
+    turnOrder(g)
+      .map((id) => g.players[id])
       .map((p) =>
         btn(
           "player:" + p.id,
@@ -672,7 +693,7 @@ function show(type, refresh = false) {
     }
     case "rules":
       title = "怎么玩";
-      body = `<h3>看清街区</h3><p>拖动画面旋转或调整距离，点全图查看路线，点定位图标回到角色。遥控骰能直接指定 1–6 点，经过起点可补充。AI 会自己决定是否使用遥控骰、买地和付费脱身。</p><h3>监狱和医院</h3><p>进入监狱可花 800 金币保释，到医院可花 500 金币加急治疗。也可以省下现金，跳过下一次行动。停留期间仍能收租，最后一轮免停留。</p><h3>经营金币湾</h3><p>每人带 15,000 金币从起点沿箭头出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
+      body = `<h3>掷骰定先后</h3><p>开局全员自动掷骰，点数大的人先走，同点者加掷。本局按玩家列表顺序行动，可在记录里回看点数。定序不消耗遥控骰。</p><h3>看清街区</h3><p>拖动画面旋转或调整距离，点全图查看路线，点定位图标回到角色。遥控骰能直接指定 1–6 点，经过起点可补充。AI 会自己决定是否使用遥控骰、买地和付费脱身。</p><h3>监狱和医院</h3><p>进入监狱可花 800 金币保释，到医院可花 500 金币加急治疗。也可以省下现金，跳过下一次行动。停留期间仍能收租，最后一轮免停留。</p><h3>经营金币湾</h3><p>每人带 15,000 金币从起点沿箭头出发。经过起点得 2,000。最后一轮按现金、股票市值、地产原价及升级费之和排名，或由唯一幸存者获胜。</p>
  <h3>先交易，再掷骰</h3><p>每轮新闻影响一只股票，其他股票随机波动。自己掷骰前可自由买卖，红涨绿跌。掷骰后休市，下一轮重新开盘。</p>
  <h3>买地收租</h3><p>停在空地可买入，再次停留可半价升级，最高 3 级。对手经过无需付费，停下才付租金。点击格子可查租金。</p>
  <p>余额不足时依次自动卖股、按投入的七折变卖地产，仍欠款则破产。点击玩家查看持仓和地产。</p>
@@ -718,16 +739,33 @@ function show(type, refresh = false) {
       break;
     case "log":
       title = "对局记录";
-      body = g.log
-        .map(
-          (l) =>
-            "<article><small>第 " +
-            l.round +
-            " 轮</small>　" +
-            l.text +
-            "</article>",
-        )
-        .join("");
+      body =
+        (g.rolls
+          ? "<h3>本局行动顺序</h3>" +
+            g.order
+              .map(
+                (id, i) =>
+                  "<article>" +
+                  (i + 1) +
+                  "　" +
+                  g.players[id].name +
+                  "　" +
+                  g.rolls[id].join(" 点 · 加掷 ") +
+                  " 点</article>",
+              )
+              .join("") +
+            "<h3>回合记录</h3>"
+          : "") +
+        g.log
+          .map(
+            (l) =>
+              "<article><small>第 " +
+              l.round +
+              " 轮</small>　" +
+              l.text +
+              "</article>",
+          )
+          .join("");
       break;
     case "score":
       title = "财富排行榜";
@@ -900,7 +938,8 @@ async function send(type, data = {}) {
       if (modal !== "reset") show("online");
     } else if (changed || !initial) {
       g = r.game;
-      render();
+      if (r.openingMs > 0 && g.rolls) await beginGame(r.openingMs);
+      else render();
       if (g.phase === "over") show("score");
     } else await move(() => (g = r.game));
   } catch (e) {
@@ -997,7 +1036,7 @@ document.addEventListener("click", async (e) => {
         close();
         scenery?.view();
         g = solo = start([names[0]], count, limit);
-        return render();
+        return beginGame();
       case "count":
         count = n;
         return show(modal, true);
@@ -1086,7 +1125,8 @@ try {
   $("#street").replaceChildren();
   toast("3D 暂不可用，已切换为平面棋盘");
 }
-render();
+if (!urlCode && !saved) await beginGame();
+else render();
 if (urlCode) {
   if (/^[A-Z2-9]{6}$/.test(urlCode) && localStorage["br:" + urlCode])
     send("join", { code: urlCode, name: localStorage.brName });

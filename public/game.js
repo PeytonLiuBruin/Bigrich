@@ -155,15 +155,36 @@ export function player(id, name, bot = false) {
     out: false,
   };
 }
+export const openingDuration = 4500;
+export const turnOrder = (g) => g.order ?? g.players.map((p) => p.id);
+
+function drawOrder(players) {
+  const rolls = players.map(() => [1 + Math.floor(Math.random() * 6)]);
+  for (let n = 1; n <= 6; n++) {
+    const tied = rolls.filter((d) => d[0] === n);
+    if (tied.length < 2) continue;
+    // Redraw duplicate tie-breaks within each group. No seat wins by default.
+    const faces = [1, 2, 3, 4, 5, 6];
+    for (const dice of tied)
+      dice.push(faces.splice(Math.floor(Math.random() * faces.length), 1)[0]);
+  }
+  const order = players
+    .map((p) => p.id)
+    .sort((a, b) => rolls[b][0] - rolls[a][0] || rolls[b][1] - rolls[a][1]);
+  return { order, rolls };
+}
 export function start(humans = [names[0]], count = 4, limit = 20) {
   const players = Array.from({ length: count }, (_, i) =>
     player(i, humans[i] || names[i], i >= humans.length),
   );
+  const { order, rolls } = drawOrder(players);
   const g = {
     players,
+    order,
+    rolls,
     round: 1,
     limit,
-    turn: 0,
+    turn: order[0],
     land: {},
     phase: "roll",
     die: 0,
@@ -220,9 +241,12 @@ function finish(g) {
 }
 function next(g) {
   g.skipped = [];
+  const order = turnOrder(g);
+  let i = order.indexOf(g.turn);
   while (true) {
-    g.turn = (g.turn + 1) % g.players.length;
-    if (!g.turn) {
+    i = (i + 1) % order.length;
+    g.turn = order[i];
+    if (i === 0) {
       if (g.round >= g.limit) return finish(g);
       g.round++;
       open(g);
