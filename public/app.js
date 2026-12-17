@@ -1,3 +1,6 @@
+import { lines } from "./lines.js";
+import { actorLine, idleDelay } from "./reactions.js";
+import { tomato, toss } from "./tomato.js";
 import {
   voiced,
   unlock,
@@ -184,35 +187,41 @@ function toolsUI() {
     btn("log", icon("log") + "记录", "push") +
     "</div>";
 }
-function reaction(p) {
-  const persona = [
-    [],
-    [
-      "今天这条街，我包了！",
-      "铺子先开，生意慢慢来。",
-      "这租金比我的狗粮还贵！",
-      "门牌挂好了，等着收租！",
-    ],
-    [
-      "留点现金，心里踏实。",
-      "算算几次能回本…",
-      "又得省一周竹笋了。",
-      "这笔账算得过来。",
-    ],
-    [
-      "别人抢的地，我偏不抢。",
-      "这里没人看好？有意思。",
-      "这笔学费可真贵呀。",
-      "等着瞧，这儿会火的！",
-    ],
-  ][p.id];
-  if (!persona.length) return "";
-  if (g.phase === "roll") return persona[0];
-  if (g.phase === "offer") return persona[1];
-  if (g.result.includes("租金")) return persona[2];
-  if (g.result.startsWith("买下") || g.result.startsWith("升级"))
-    return persona[3];
-  return "";
+let idleSince = performance.now(),
+  soloThrew = false,
+  idleTimer;
+function canThrow() {
+  return (
+    playing() &&
+    !own() &&
+    !g.players[me].out &&
+    g.phase !== "over" &&
+    !moving &&
+    !busy &&
+    !offline &&
+    !(room ? room.threw : soloThrew)
+  );
+}
+function offerTomato() {
+  clearTimeout(idleTimer);
+  const controls = $(".action .controls");
+  if (!controls) return;
+  const button = controls.querySelector(".tomato");
+  if (!canThrow()) return button?.remove();
+  const wait = idleDelay - (performance.now() - idleSince);
+  if (wait > 0) {
+    button?.remove();
+    idleTimer = setTimeout(offerTomato, Math.ceil(wait));
+  } else if (!button)
+    controls.insertAdjacentHTML(
+      "beforeend",
+      btn(
+        "tomato",
+        tomato + "丢番茄",
+        "push tomato",
+        "朝" + current(g).name + "丢番茄",
+      ),
+    );
 }
 function action() {
   const p = current(g),
@@ -284,7 +293,7 @@ function action() {
         specialName[event.type] +
         "</strong>"
       : "";
-  const line = p.bot && scenery ? reaction(p) : "";
+  const line = p.bot && scenery ? lines[actorLine(g)]?.[2] : "";
   return (
     (line ? '<span class="npcLine">' + avatar(p.id) + line + "</span>" : "") +
     result +
@@ -355,6 +364,7 @@ function render() {
     scheduleBot();
   }
   if (modal && dialog.open) show(modal, true);
+  offerTomato();
 }
 function scheduleBot() {
   clearTimeout(botTimer);
@@ -386,6 +396,11 @@ async function move(fn) {
     step = g.step,
     before = g.phase;
   fn();
+  if (!room) {
+    idleSince = performance.now();
+    soloThrew = false;
+  }
+  clearTimeout(idleTimer);
   const journey = g.journey;
   if (g.step === step + 1 && journey?.step === g.step) {
     moving = true;
@@ -473,25 +488,22 @@ async function move(fn) {
   if (g.phase === "roll" && (g.turn !== turn || round !== g.round)) {
     if (g.skipped?.length) toast(g.skipped.join(" · "));
     const p = current(g);
-    if (p.bot) say("a" + p.id, "", p.id);
+    if (p.bot) say(actorLine(g));
     else if (own()) say(round === g.round ? "turn" : "news");
   } else if (g.phase !== "roll" && (g.step !== step || g.phase !== before)) {
     const p = current(g),
       type = tiles[p.pos].type;
-    const personaKey = p.bot && p.id;
-    if (g.phase === "stay") say(type);
-    else if (g.phase === "offer") {
-      if (personaKey) say("b" + p.id, "", p.id);
-    } else if (before === "stay")
+    const line = actorLine(g);
+    if (line) say(line);
+    else if (g.phase === "stay") say(type);
+    else if (before === "stay")
       say(p.stay ? "skip" : type === "jail" ? "bail" : "heal");
     else if (g.result.includes("免租")) say("shield");
     else if (g.result.includes("租金")) {
       if (g.land[p.pos]?.owner === me) say("collect");
-      else if (personaKey) say("r" + p.id, "", p.id);
       else say("rent");
     } else if (g.result.startsWith("买下") || g.result.startsWith("升级")) {
-      if (personaKey) say("c" + p.id, "", p.id);
-      else say(g.result.startsWith("买下") ? "buy" : "upgrade");
+      say(g.result.startsWith("买下") ? "buy" : "upgrade");
     } else if (!tiles[p.pos].price)
       say(
         type,
@@ -605,8 +617,8 @@ function show(type, refresh = false) {
           "中文语音" + (voiced() ? " · 开" : " · 关"),
           voiced() ? "selected" : "",
         ) +
-        "</div><p>中文语音会播报骰子点数、角色台词和到站结果。点击快讯也可以听新闻。</p><p>内置普通话语音包。设备有本地中文声音时，还可以朗读动态事件。无需付费密钥。</p>" +
-        btn("listen", "试听语音", "push primary", "", !voiced());
+        "</div><p>中文语音会播报骰子点数、角色台词和到站结果。点击快讯也可以听新闻。</p><p>三位 AI 各有自己的普通话男声。对方 5 秒没行动时，点「丢番茄」就能语音催一催，每次等待限丢一次。</p>" +
+        btn("listen", "试听催促男声", "push primary", "", !voiced());
       break;
     case "pace":
       title = "回合节奏";
@@ -814,11 +826,11 @@ function schedule() {
     ? 4500
     : document.hidden
       ? 7500
-      : current(g).bot && room.game
-        ? 1200
-        : room.game && own()
-          ? 6500
-          : 2100;
+      : room.game
+        ? current(g).bot
+          ? 1200
+          : 1500
+        : 2100;
   pollTimer = setTimeout(() => send("sync"), wait);
 }
 async function send(type, data = {}) {
@@ -869,6 +881,19 @@ async function send(type, data = {}) {
     setUrl(r.code);
     room = r;
     me = r.me;
+    idleSince = performance.now() - (r.idleMs || 0);
+    if (initial?.game && r.game) {
+      for (const event of r.tomatoes || []) {
+        if (event.id > initial.rev)
+          toss(
+            event.from,
+            event.to,
+            r.game.players,
+            r.game.turn === event.to && r.actionRev === initial.actionRev,
+          );
+      }
+      if (r.actionRev != null && r.actionRev === initial.actionRev) return;
+    }
     if (!r.game) {
       g = solo;
       render();
@@ -889,6 +914,7 @@ async function send(type, data = {}) {
     if (sync) syncing = false;
     else busy = false;
     schedule();
+    offerTomato();
   }
 }
 function exitRoom() {
@@ -896,6 +922,8 @@ function exitRoom() {
   close();
   setUrl("");
   room = null;
+  idleSince = performance.now();
+  soloThrew = false;
   me = 0;
   g = solo;
   offline = false;
@@ -918,6 +946,12 @@ document.addEventListener("click", async (e) => {
   beep();
   try {
     switch (type) {
+      case "tomato":
+        if (!canThrow() || performance.now() - idleSince < idleDelay) return;
+        target.remove();
+        if (room) return send("tomato");
+        soloThrew = true;
+        return toss(me, g.turn, g.players, true);
       case "map":
         scenery.view(!scenery.all());
         scheduleBot();
@@ -953,10 +987,10 @@ document.addEventListener("click", async (e) => {
         toggleVoice();
         header();
         show("sound");
-        if (voiced()) say("hello", "", 0, () => toast("语音加载失败，请重试"));
+        if (voiced()) say("hello", "", () => toast("语音加载失败，请重试"));
         return;
       case "listen":
-        return say("hello", "", 0, () => toast("语音加载失败，请重试"));
+        return say("tomato", "", () => toast("语音加载失败，请重试"));
       case "read":
         return readNews(last().text, () => toast("语音加载失败，请重试"));
       case "new":

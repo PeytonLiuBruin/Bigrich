@@ -13,9 +13,9 @@
 
 ## 声音与语音
 
-右上角扬声器可以分别开关音效和中文语音。设备有本地普通话声音时，游戏可借助[浏览器语音合成](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)朗读部分动态事件。没有系统中文声音也能播放内置的点数、事件提示、角色台词和 16 条新闻。打开快讯，点击「朗读今日快讯」即可试听新闻。
-
-`public/voice.mp3` 和 `public/bulletin.mp3` 是在开发机上通过 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 与 [MeloTTS-Chinese](https://huggingface.co/myshell-ai/MeloTTS-Chinese) 离线合成的音频，文本和切片时间分别在 `lines.js` 和 `bulletins.js`。游戏只下载音频，无需额外下载模型、申请语音密钥或支付推理费用。
+- 对方连续 5 秒没有掷骰、交易、买地等操作时，等候玩家可点击「丢番茄」。全桌都能看到番茄飞过去，听到「快点吧，我等的花都谢了！」。每名玩家每次等待可丢一次，不影响金币、回合时限或对方的操作。
+- 右上角扬声器可以开关音效、中文语音和试听催促男声。阿柴、团团和桃子各有 22 句普通话男声台词，随场景和轮次切换。点击快讯可朗读新闻。部分动态事件在设备有可识别的本地普通话男声时使用系统朗读。
+- 内置语音使用 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 和 [Kokoro 1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 离线合成。旁白与新闻采用音色 61，三位 AI 分别采用 58、72、83。音频在 `public` 下，文本和切片时间在 `lines.js` 和 `bulletins.js`。游玩时无需下载模型或支付推理费用。
 
 ## 开一局
 

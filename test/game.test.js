@@ -289,3 +289,95 @@ test("dice rotate even with reduced motion, fit phones and settle on every reque
       assert.equal(root.visible, false);
     }
 });
+
+test("tomatoes are limited to idle opponents and never invalidate a concurrent move", async () => {
+  let room;
+  const db = {
+    read: () => structuredClone(room),
+    save: (r, rev) => {
+      if ((room?.rev || 0) !== rev) return false;
+      room = structuredClone(r);
+      return true;
+    },
+  };
+  const call = (id, type, now = 0, data = {}) =>
+    handle(
+      db,
+      {
+        key: String(id).repeat(32),
+        code: room?.code,
+        rev: room?.rev,
+        type,
+        ...data,
+      },
+      now,
+    );
+  await call(1, "create");
+  await call(2, "join");
+  await call(3, "join");
+  await assert.rejects(call(2, "tomato", 5000));
+  const initial = await call(1, "start", 100, { count: 3, limit: 10 });
+  await assert.rejects(call(2, "tomato", 5099));
+  await assert.rejects(call(1, "tomato", 5100));
+  const [a, b] = await Promise.all([
+    call(2, "tomato", 5100),
+    call(3, "tomato", 5100),
+  ]);
+  assert.ok(a.threw && b.threw);
+  assert.equal(room.tomatoes.length, 2);
+  assert.equal(room.due, initial.due);
+  assert.deepEqual(room.game, initial.game);
+  await assert.rejects(call(2, "tomato", 12000));
+  const trade = { rev: initial.rev, i: 0, q: 1 };
+  const updated = await call(1, "trade", 12000, trade);
+  assert.equal(updated.idleMs, 0);
+  await assert.rejects(call(1, "trade", 12001, trade));
+  await assert.rejects(call(2, "tomato", 16999));
+  await assert.rejects(call(2, "tomato", 17000, { rev: a.rev }));
+  const again = await call(2, "tomato", 17000);
+  assert.equal(again.tomatoes.length, 1);
+  assert.equal(again.tomatoes[0].to, 0);
+  await call(1, "remote", 17100, { rev: updated.rev, i: 1 });
+  await call(1, "end", 17500);
+  await assert.rejects(call(2, "tomato", 22500));
+  assert.equal((await call(1, "tomato", 22500)).tomatoes.at(-1).to, 1);
+});
+
+test("each bot has a distinct audio pack and situational lines", async () => {
+  const { actorLine } = await import("../public/reactions.js");
+  const { lines } = await import("../public/lines.js");
+  const g = start();
+  assert.equal(actorLine(g), "");
+  for (const id of [1, 2, 3]) {
+    g.turn = id;
+    const p = current(g);
+    const spoken = new Set();
+    function hear(phase, pos, result = "") {
+      Object.assign(g, { phase, result });
+      p.pos = pos;
+      const line = actorLine(g);
+      assert.equal(lines[line][3], "actor" + id);
+      spoken.add(lines[line][2]);
+    }
+    for (g.round = 1; g.round <= 5; g.round++) {
+      hear("roll", 0);
+      hear("offer", 1);
+      hear("end", 1, "买下奶茶街");
+      hear("end", 1, "付给我 租金 300");
+    }
+    g.land[1] = { owner: id, level: 1 };
+    hear("offer", 1);
+    delete g.land[1];
+    hear("end", 1, "升级奶茶街");
+    hear("end", 1, "金牌免租");
+    hear("stay", 11);
+    hear("stay", 25);
+    hear("end", 25, "加急治疗成功 −500");
+    p.stay = "jail";
+    hear("end", 11, "服刑");
+    hear("end", 6, "红包 ＋100");
+    hear("end", 3, "奇遇 −300");
+    hear("end", 8, "送出 10 股");
+    assert.equal(spoken.size, 22);
+  }
+});

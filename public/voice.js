@@ -4,6 +4,7 @@ import { bulletins } from "./bulletins.js";
 let audio,
   source,
   sequence = 0,
+  nudging = false,
   utterance;
 const buffers = new Map();
 let enabled =
@@ -15,7 +16,14 @@ const synth = window.speechSynthesis;
 const localVoice = () =>
   synth
     ?.getVoices()
-    .find((v) => v.localService && /^(zh([_-](CN|Hans))?|cmn)$/i.test(v.lang));
+    .find(
+      (v) =>
+        v.localService &&
+        /(?:Yunxi|Yunyang|Yunjian|Kangkang|Yunfeng|Yunhao|男声|\bmale\b)/i.test(
+          v.name,
+        ) &&
+        /^(zh([_-](CN|Hans))?|cmn)$/i.test(v.lang),
+    );
 localVoice();
 export function unlock(context) {
   if (!context) return;
@@ -36,7 +44,9 @@ function load(pack) {
   }
   return buffers.get(pack);
 }
-export function silence() {
+export function silence(force = false) {
+  if (nudging && !force) return;
+  nudging = false;
   sequence++;
   if (source) {
     source.stop();
@@ -50,33 +60,38 @@ export function silence() {
 export function toggleVoice() {
   enabled = !enabled;
   localStorage.brVoice = enabled ? "1" : "0";
-  if (!enabled) silence();
+  if (!enabled) silence(true);
 }
-export function say(id, dynamic = "", actor = 0, fail = () => {}) {
-  if (!enabled || document.hidden) return;
-  silence();
+export function say(id, dynamic = "", fail = () => {}) {
+  if (!enabled || document.hidden || nudging) return;
+  silence(true);
   const ticket = sequence;
-  const pack = bulletins[id] ? "bulletin" : "voice";
   const clip = bulletins[id] || lines[id];
   const fallback = () => {
     if (!audio || !clip) {
       fail();
       return;
     }
-    load(pack)
+    nudging = id === "tomato";
+    load(clip[3])
       .then((buffer) => {
         if (ticket !== sequence || !enabled || document.hidden) return;
         const [start, duration] = clip;
         source = audio.createBufferSource();
         source.buffer = buffer;
-        source.playbackRate.value = [1, 1.04, 0.95, 1.09][actor] || 1;
+        source.onended = () => {
+          if (ticket === sequence) nudging = false;
+        };
         const gain = audio.createGain();
         gain.gain.value = 0.74;
         source.connect(gain).connect(audio.destination);
         source.start(0, start, duration);
       })
       .catch(() => {
-        if (ticket === sequence) fail();
+        if (ticket === sequence) {
+          nudging = false;
+          fail();
+        }
       });
   };
   const native = dynamic && localVoice();
@@ -100,8 +115,8 @@ export function say(id, dynamic = "", actor = 0, fail = () => {}) {
 }
 export function readNews(title, fail) {
   const id = Object.keys(bulletins).find((k) => bulletins[k][2] === title);
-  say(id, title, 0, fail);
+  say(id, id ? "" : title, fail);
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) silence();
+  if (document.hidden) silence(true);
 });

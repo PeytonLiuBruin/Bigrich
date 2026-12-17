@@ -1,4 +1,5 @@
 import { start, act, auto, check, current } from "./public/game.js";
+import { idleDelay } from "./public/reactions.js";
 import { randomInt, createHash } from "node:crypto";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const expire = 24 * 3600 * 1000;
@@ -6,16 +7,25 @@ const safeName = (name) =>
   String(name || "")
     .replace(/[^\p{L}\p{N}_-]/gu, "")
     .slice(0, 8) || "富豪";
-const view = (r, me) => ({
+const view = (r, me, now) => ({
   code: r.code,
   rev: r.rev,
   me,
   people: r.people.map((p) => p.name),
   game: r.game,
   due: r.due,
+  threw: r.thrown?.includes(me) ?? false,
+  actionRev: r.actionRev ?? r.rev,
+  idleMs: Math.max(0, now - (r.actedAt ?? now)),
+  tomatoes: (r.tomatoes ?? []).filter((t) => now - t.at < 8000),
 });
 function timer(r, now) {
+  // Emoji reactions update storage, but only gameplay restarts the turn clock.
+  r.actedAt = now;
+  r.actionRev = r.rev + 1;
+  r.thrown = [];
   const g = r.game;
+  if (!g) r.tomatoes = [];
   if (!g || g.phase === "over") {
     r.due = 0;
     return;
@@ -48,7 +58,7 @@ export async function handle(db, b, now = Date.now()) {
       ).join("");
       const r = { code, people: [], game: null, rev: 1, due: 0 };
       add(r, key, b.name);
-      if (await db.save(r, 0, now + expire)) return view(r, 0);
+      if (await db.save(r, 0, now + expire)) return view(r, 0, now);
     }
     check(false, "请重试");
   }
@@ -58,7 +68,7 @@ export async function handle(db, b, now = Date.now()) {
     check(r, "房间不存在或已过期");
     let me = r.people.findIndex((x) => x.key === key);
     if (type === "join") {
-      if (me >= 0) return view(r, me);
+      if (me >= 0) return view(r, me, now);
       me = r.people.length;
       add(r, key, b.name);
     } else {
@@ -67,12 +77,33 @@ export async function handle(db, b, now = Date.now()) {
         r.people.splice(me, 1);
       } else if (type === "sync") {
         if (!r.due || now < r.due)
-          return b.rev === r.rev ? { same: true } : view(r, me);
+          return b.rev === r.rev ? { same: true } : view(r, me, now);
         auto(r.game);
         timer(r, now);
       } else {
-        check(b.rev === r.rev, "棋局已更新，请重试");
-        if (type === "start") {
+        const fresh =
+          b.rev === r.rev ||
+          (r.game &&
+            Number.isInteger(b.rev) &&
+            b.rev >= r.actionRev &&
+            b.rev < r.rev);
+        check(fresh, "棋局已更新，请重试");
+        if (type === "tomato") {
+          check(
+            r.game &&
+              r.game.phase !== "over" &&
+              me !== r.game.turn &&
+              !r.game.players[me].out,
+            "请在等待时丢番茄",
+          );
+          check(now - r.actedAt >= idleDelay && now < r.due, "对方还在行动");
+          check(!r.thrown.includes(me), "这次已经催过啦");
+          r.thrown.push(me);
+          r.tomatoes = [
+            ...(r.tomatoes ?? []).slice(-5),
+            { id: r.rev + 1, from: me, to: r.game.turn, at: now },
+          ];
+        } else if (type === "start") {
           check(me === 0 && !r.game);
           check(
             Number.isInteger(b.count) &&
@@ -92,12 +123,12 @@ export async function handle(db, b, now = Date.now()) {
           check(r.game && me === r.game.turn, "请等待你的回合");
           act(r.game, me, b);
         }
-        timer(r, now);
+        if (type !== "tomato") timer(r, now);
       }
     }
     const old = r.rev++;
     if (await db.save(r, old, now + expire))
-      return type === "leave" ? { left: true } : view(r, me);
+      return type === "leave" ? { left: true } : view(r, me, now);
   }
   check(false, "房间忙，请重试");
 }
